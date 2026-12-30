@@ -35,10 +35,11 @@ test("unpacked captions stay readable at overview scale", () => {
   const cy = cytoscape({
     headless: true,
     styleEnabled: true,
-    elements: [a, b, r].map((item) => ({ data: item })),
+    elements: [a, b, r].map((item) => ({ data: { ...item, text: item.kind } })),
     style: [
-      { selector: "node", style: { "font-size": 13 } },
+      { selector: "node", style: { label: "data(text)", "font-size": 13 } },
       { selector: "edge", style: { "font-size": 12 } },
+      { selector: ".crowded", style: { label: "" } },
     ],
   });
   try {
@@ -53,8 +54,54 @@ test("unpacked captions stay readable at overview scale", () => {
         parseFloat(cy.getElementById(i.id).renderedStyle("font-size")),
       );
     };
-    assert.deepEqual(fonts(0.5), [11, 10]);
+    // At the distant limit keep the nodes, then restore their names on zoom.
+    fonts(0.15);
+    assert.equal(cy.nodes().first().style("label"), "");
+    assert.deepEqual(fonts(0.5), [12, 12]);
+    assert.equal(cy.nodes().first().style("label"), a.kind);
     assert.deepEqual(fonts(1), [13, 12]);
+    assert.deepEqual(fonts(2), [16, 14]);
+  } finally {
+    cy.destroy();
+  }
+});
+
+// The original edges must stop drawing their labels under the centroid and return on zoom.
+test("only the projected links draw captions around a cluster", () => {
+  const a = node("a"),
+    b = node("b"),
+    c = node("c");
+  const inside = edge(a.id, b.id, "inside");
+  const outer = edge(b.id, c.id, "outside");
+  const items = [a, b, c, inside, outer];
+  const cy = cytoscape({
+    headless: true,
+    styleEnabled: true,
+    elements: items.map((item) => ({ data: { ...item, text: item.kind } })),
+    style: [{ selector: ".packed", style: { visibility: "hidden" } }],
+  });
+  try {
+    cy.getElementById(a.id).position({ x: 0, y: 0 });
+    cy.getElementById(b.id).position({ x: 20, y: 0 });
+    cy.getElementById(c.id).position({ x: 300, y: 0 });
+    const shown = new Set(items.map((item) => item.id));
+    assert.equal(cluster(cy, items, shown, 42), 1);
+    assert.deepEqual(
+      cy
+        .edges()
+        .filter((e) => e.style("visibility") === "visible")
+        .map((e) => e.data("text")),
+      [outer.kind],
+    );
+    cy.zoom(3);
+    assert.equal(cluster(cy, items, shown, 42), 0);
+    assert.deepEqual(
+      cy
+        .edges()
+        .filter((e) => e.style("visibility") === "visible")
+        .map((e) => e.data("text")),
+      [inside.kind, outer.kind],
+    );
   } finally {
     cy.destroy();
   }
