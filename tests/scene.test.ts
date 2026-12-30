@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import cytoscape from "cytoscape";
-import { cluster } from "../src/centroids.ts";
-import { aggregate, projectScene, statements } from "../src/scene.ts";
-import { pattern, type Pattern } from "../src/pattern.ts";
-import type { Item } from "../src/graph.ts";
+import { cluster } from "../src/graph/centroids.ts";
+import { aggregate, projectScene, statements } from "../src/graph/scene.ts";
+import { pattern, type Pattern } from "../src/cypher/pattern.ts";
+import type { Item } from "../src/graph/graph.ts";
 
 const node = (id: string): Item => ({
   id,

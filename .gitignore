@@ -2,5 +2,6 @@ node_modules/
 dist/
 test-results/
 .env.local
-src/rpc/
+src/protos/
+.quasar/
 .generated/

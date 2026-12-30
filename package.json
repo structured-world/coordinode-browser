@@ -2,16 +2,24 @@
   "name": "coordinode-browser",
   "version": "0.0.0",
   "private": true,
+  "productName": "CoordiNode Browser",
+  "engines": {
+    "node": "^22.12 || ^24 || >=26"
+  },
   "description": "A Quasar graph explorer for CoordiNode Cypher queries",
-  "exports": "./src/index.ts",
   "scripts": {
-    "generate": "node -e \"require('fs').mkdirSync('.generated',{recursive:true})\" && protoc -Icontracts --include_imports --descriptor_set_out=.generated/cypher.bin --ts_opt=generate_dependencies --ts_out=.generated coordinode/v1/query/cypher.proto coordinode/v2/graph/schema.proto && protoc -Ibridge -Icontracts --ts_out=.generated bridge/inspect.proto && tsc --ignoreConfig --strict --module esnext --moduleResolution bundler --target es2022 --declaration --outDir src/rpc .generated/inspect.client.ts .generated/coordinode/v1/query/cypher.client.ts .generated/coordinode/v2/graph/schema.client.ts",
-    "dev": "npm run generate && vite",
-    "build": "npm run generate && vue-tsc --noEmit && vite build",
-    "build:panel": "npm run generate && vue-tsc --noEmit && vite build --mode panel",
-    "check": "node --import tsx --test tests/*.test.ts",
+    "postinstall": "quasar prepare --silent",
+    "generate": "node scripts/generate-protos.mjs && tsc -p build/tsconfig.protos.json",
+    "dev": "npm run generate && quasar dev",
+    "preview": "vite preview --outDir dist/spa --host 127.0.0.1 --port 28181 --strictPort",
+    "typecheck": "npm run generate && quasar prepare --silent && vue-tsc --noEmit",
+    "build": "npm run typecheck && quasar build",
+    "build:panel": "npm run typecheck && vite build --config build/vite.config.ts --mode panel",
+    "build:component": "npm run typecheck && vite build --config build/vite.config.ts --mode component && vue-tsc -p build/tsconfig.component.json && node scripts/package-component.mjs",
+    "pack:component": "npm run build:component && npm pack ./dist/component --pack-destination dist",
+    "check": "npm run generate && node --import tsx --test tests/*.test.ts",
     "e2e": "playwright test tests/live.spec.ts tests/explore.spec.ts --workers=1",
-    "clean": "node -e \"for(const output of ['dist','test-results','.generated','src/rpc']) require('fs').rmSync(output,{recursive:true,force:true})\""
+    "clean": "node scripts/clean.mjs"
   },
   "repository": {
     "type": "git",
@@ -39,14 +47,18 @@
     "pinia": "^4.1.1",
     "quasar": "^2.37.0",
     "three": "^0.188.0",
-    "vue": "^3.5.48"
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@protobuf-ts/plugin": "^2.11.1",
+    "@quasar/app-vite": "^3.11.0",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "@vitejs/plugin-vue": "^6.1.2",
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.35",
     "prettier": "^3.10.3",
     "tsx": "^4.23.18",
     "typescript": "^6.0.3",

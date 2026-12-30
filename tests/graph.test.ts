@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { neighbors, project } from "../src/graph.ts";
+import { neighbors, project } from "../src/graph/graph.ts";
 
 // A shortest path without a projected variable should retain previously loaded fields.
 test("a path keeps known relationship data and editable fields", () => {
