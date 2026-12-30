@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import cytoscape from "cytoscape";
+import { cluster } from "../src/centroids.ts";
 import { aggregate, projectScene, statements } from "../src/scene.ts";
 import { pattern, type Pattern } from "../src/pattern.ts";
 import type { Item } from "../src/graph.ts";
@@ -24,6 +26,39 @@ const points = [41, 43, 130].map((x, i) => ({
   color: String(i),
   fixed: false,
 }));
+
+// A fitted overview must keep captions legible and return to normal size on zoom in.
+test("unpacked captions stay readable at overview scale", () => {
+  const a = node("left"),
+    b = node("right"),
+    r = edge(a.id, b.id, "next");
+  const cy = cytoscape({
+    headless: true,
+    styleEnabled: true,
+    elements: [a, b, r].map((item) => ({ data: item })),
+    style: [
+      { selector: "node", style: { "font-size": 13 } },
+      { selector: "edge", style: { "font-size": 12 } },
+    ],
+  });
+  try {
+    cy.getElementById(a.id).position({ x: 0, y: 0 });
+    cy.getElementById(b.id).position({ x: 440, y: 0 });
+    const graph = [a, b, r],
+      shown = new Set(graph.map((i) => i.id));
+    const fonts = (scale: number) => {
+      cy.zoom(scale);
+      assert.equal(cluster(cy, graph, shown, 42), 0);
+      return [a, r].map((i) =>
+        parseFloat(cy.getElementById(i.id).renderedStyle("font-size")),
+      );
+    };
+    assert.deepEqual(fonts(0.5), [11, 10]);
+    assert.deepEqual(fonts(1), [13, 12]);
+  } finally {
+    cy.destroy();
+  }
+});
 
 // Adjacent pixels across a grid line must coalesce without losing internal or directed edges.
 test("centroids preserve color counts, direction and membership across zoom", () => {
@@ -86,7 +121,8 @@ test("derived relations keep the underlying record and leave branches intact", (
     outgoing: "B",
     field: "method",
   } as const;
-  const graph = projectScene(items, rule);
+  const rows = [{ fields: { v: "2" }, paths: {} }];
+  const graph = projectScene(items, rule, rows);
   assert.equal(graph.length, 3);
   assert.equal(graph[2]?.via, "2");
   assert.deepEqual(statements(graph)[0], {
@@ -97,8 +133,49 @@ test("derived relations keep the underlying record and leave branches intact", (
     edge: "via:2",
   });
   const branch = [...items, edge("2", "1", "C")];
-  assert.deepEqual(projectScene(branch, rule), branch);
+  assert.deepEqual(projectScene(branch, rule, rows), branch);
 });
+// With identical predicates, the middle endpoint can appear before both link records.
+test("the selected link label controls which records fold", () => {
+  const graph = [
+    node("b"),
+    node("a"),
+    node("c"),
+    { ...node("x"), kind: "Transfer" },
+    { ...node("y"), kind: "Transfer" },
+    edge("a", "x", "NEXT"),
+    edge("x", "b", "NEXT"),
+    edge("b", "y", "NEXT"),
+    edge("y", "c", "NEXT"),
+  ];
+  const { lens } = pattern({
+    mode: "through",
+    via: "Transfer",
+    first: "NEXT",
+    second: "NEXT",
+    field: "",
+    start: "",
+    end: "",
+    direction: "out",
+    limit: 20,
+    property: "",
+    condition: "present",
+    value: "",
+  });
+  const items = projectScene(
+    graph,
+    lens,
+    ["x", "y"].map((v) => ({ fields: { v }, paths: {} })),
+  );
+  assert.deepEqual(
+    items.filter((i) => i.via).map((i) => [i.source, i.via, i.target]),
+    [
+      ["a", "x", "b"],
+      ["b", "y", "c"],
+    ],
+  );
+});
+
 // ID-like literals are just values until a specific source field and target label are chosen.
 test("reference projection is explicit and exact for 64-bit IDs", () => {
   const id = "9007199254740993";
@@ -113,8 +190,11 @@ test("reference projection is explicit and exact for 64-bit IDs", () => {
     label: "Record",
     target: "Record",
   } as const;
-  assert.equal(projectScene(items, rule).at(-1)?.target, id);
-  assert.deepEqual(projectScene(items, { ...rule, target: "Wrong" }), items);
+  assert.equal(projectScene(items, rule, []).at(-1)?.target, id);
+  assert.deepEqual(
+    projectScene(items, { ...rule, target: "Wrong" }, []),
+    items,
+  );
 });
 // Cypher delimiters in labels and search terms must remain part of the quoted data.
 test("builder quotes identifiers and text", () => {

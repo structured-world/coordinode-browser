@@ -1,5 +1,23 @@
 import { test, expect, type Page } from "@playwright/test";
 
+// Each keystroke changes the connection, but the active field must keep focus.
+test("standalone accepts typed connection details", async ({ page }) => {
+  await page.goto("http://127.0.0.1:28181");
+  const server = page.getByLabel("Server URL"),
+    ns = page.getByLabel("Namespace");
+  await server.clear();
+  await server.pressSequentially("http://127.0.0.1:27481");
+  await expect(server).toBeFocused();
+  await expect(server).toHaveValue("http://127.0.0.1:27481");
+  await ns.clear();
+  await ns.pressSequentially("default");
+  await expect(ns).toBeFocused();
+  await expect(ns).toHaveValue("default");
+  await expect(
+    page.locator("nav").getByText("Project", { exact: true }),
+  ).toBeVisible();
+});
+
 // Query the test server seeded with two incoming edges. Expansion must merge both.
 test("standalone uses the server and selected namespace", async ({ page }) => {
   await page.goto("http://127.0.0.1:28181");

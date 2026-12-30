@@ -31,7 +31,12 @@ export const useExplorer = defineStore("coordinode-browser", () => {
   function collapse() {
     const last = expansions.value.at(-1);
     if (!last || busy.value) return;
-    items.value = items.value.filter((i) => !last.ids.has(i.id));
+    // A user may have connected a newly expanded node after the expansion.
+    items.value = items.value.filter(
+      (i) =>
+        !last.ids.has(i.id) &&
+        !(i.source && (last.ids.has(i.source) || last.ids.has(i.target!))),
+    );
     selected.value = last.root;
     expansions.value = expansions.value.slice(0, -1);
     pathIds.value = [];

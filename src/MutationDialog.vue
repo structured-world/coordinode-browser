@@ -127,15 +127,19 @@ async function save() {
         : "";
       if (props.start) {
         if (!destination.value) throw Error("Choose a destination");
+        // Only MATCH binds a path. Read back the created edge in the same statement,
+        // including its typed discriminator, to preserve parallel edge identity.
+        const relation = identifier(label.value) + map;
         query =
           "MATCH (a) WHERE id(a) = " +
           nodeId(props.start.id) +
           " MATCH (b) WHERE id(b) = " +
           nodeId(destination.value) +
-          " CREATE (a)-[r:" +
-          identifier(label.value) +
-          map +
-          "]->(b) RETURN r";
+          " CREATE (a)-[:" +
+          relation +
+          "]->(b) WITH a,b MATCH p = (a)-[r:" +
+          relation +
+          "]->(b) RETURN p, r";
       } else
         query = "CREATE (n:" + identifier(label.value) + map + ") RETURN n";
     }

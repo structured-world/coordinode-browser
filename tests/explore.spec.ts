@@ -28,6 +28,37 @@ for (const [host, url] of targets) {
       .click();
   const unique = () => "Probe" + crypto.randomUUID().replaceAll("-", "");
 
+  // Labels visited separately must remain visually distinct when later shown together.
+  test(
+    host + " distinguishes labels across query changes",
+    async ({ page: p }) => {
+      await open(p);
+      const a = unique(),
+        b = unique();
+      const color = (label: string) =>
+        p
+          .getByLabel("Style node " + label)
+          .evaluate((el) =>
+            getComputedStyle(el).getPropertyValue("--ink").trim(),
+          );
+      await run(
+        p,
+        "CREATE (a:" +
+          a +
+          " {name:'Root'}),(b:" +
+          b +
+          " {name:'Leaf'}),(a)-[:HAS_LEAF]->(b) RETURN a",
+      );
+      const first = await color(a);
+      await run(p, "MATCH (b:" + b + ") RETURN b");
+      const second = await color(b);
+      await run(p, "MATCH (a:" + a + ")-[r]->(b) RETURN a, r, b");
+      expect(await color(a)).toBe(first);
+      expect(await color(b)).toBe(second);
+      expect(first).not.toBe(second);
+    },
+  );
+
   // Sorting, filtering and jumping to a node must refer to the same result row.
   test(host + " sorts and opens filtered table rows", async ({ page: p }) => {
     await open(p);
@@ -216,6 +247,88 @@ for (const [host, url] of targets) {
     for (const text of ["Core", "Express", "Peak"])
       await expect(row).toContainText(text);
   });
+
+  const connect = async (p: Page, rel: string, context: string) => {
+    await p
+      .locator(".cn-browser aside")
+      .getByText("Connect", { exact: true })
+      .click();
+    const form = p.locator(".mutation");
+    await form.getByLabel("New relationship type").fill(rel);
+    await form.getByLabel("Destination node").selectOption({ index: 2 });
+    await form.getByText("Add property").click();
+    await form.getByLabel("Property name 1").fill("context");
+    await form.getByLabel("Value of context").fill(context);
+    await form.getByText("Create relationship").click();
+    await expect(form).toHaveCount(0);
+    await expect(
+      p.locator(".cn-browser aside dd").getByText(context, { exact: true }),
+    ).toBeVisible();
+  };
+  // Two parallel edges need distinct path identities immediately, before the next reload.
+  test(
+    host + " keeps new parallel relationships distinct",
+    async ({ page: p }) => {
+      await open(p);
+      const rel = unique(),
+        label = unique();
+      await run(
+        p,
+        "CREATE EDGE TYPE " +
+          rel +
+          " WITH (context: STRING NOT NULL) DISCRIMINATED BY (context)",
+      );
+      await run(
+        p,
+        "CREATE (a:" +
+          label +
+          " {name:'Root'}),(b:" +
+          label +
+          " {name:'Leaf'}) RETURN a,b",
+      );
+      await select(p, "Root");
+      await connect(p, rel, "primary");
+      await p.locator(".endpoints button").filter({ hasText: "Root" }).click();
+      await connect(p, rel, "secondary");
+      await expect(p.locator(".cn-tabs")).toContainText("2 nodes · 2 edges");
+      await p
+        .locator(".cn-browser aside")
+        .getByText("Edit relationship", { exact: true })
+        .click();
+      await expect(
+        p.locator(".mutation").getByRole("button", { name: "Add property" }),
+      ).toBeEnabled();
+      await expect(p.locator(".mutation [role=alert]")).toHaveCount(0);
+    },
+  );
+  // Newly added edges to expanded neighbors must disappear along with the hidden endpoints.
+  test(
+    host + " collapses neighbors after connecting them",
+    async ({ page: p }) => {
+      const errors: string[] = [];
+      p.on("pageerror", (err) => errors.push(err.message));
+      await open(p);
+      const label = unique();
+      await run(
+        p,
+        "CREATE (a:" +
+          label +
+          " {name:'Root'}),(b:" +
+          label +
+          " {name:'Leaf'}),(a)-[:NEXT_LEAF]->(b) RETURN a",
+      );
+      await select(p, "Root");
+      await p.getByText("Expand neighbors").click();
+      await expect(p.locator(".cn-tabs")).toContainText("2 nodes · 1 edge");
+      await connect(p, unique(), "second");
+      await expect(p.locator(".cn-tabs")).toContainText("2 nodes · 2 edges");
+      await p.getByText("Collapse", { exact: true }).click();
+      await expect(p.locator(".cn-tabs")).toContainText("1 node · 0 edges");
+      await p.getByText("Expand neighbors").click();
+      await expect(p.locator(".cn-tabs")).toContainText("2 nodes · 2 edges");
+      expect(errors).toEqual([]);
+    },
+  );
 
   // The optional panel bundle must boot directly in a browser without Node globals.
   test(

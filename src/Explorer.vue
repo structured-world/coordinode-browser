@@ -131,7 +131,9 @@ function saved(row: Row) {
 }
 const store = useExplorer();
 const items = computed(() =>
-  logical.value ? projectScene(store.items, lens.value) : store.items,
+  logical.value
+    ? projectScene(store.items, lens.value, store.rows)
+    : store.items,
 );
 const vertices = computed(() => items.value.filter((i) => !i.source));
 const colorField = ref("");
@@ -415,17 +417,29 @@ function reset(key: string) {
 watch(
   types,
   (list) => {
-    let index = 0;
+    // Keep distinct colors even when labels first appeared in separate queries.
+    const usage = new Map<string, number>();
+    for (const [key, style] of styles) {
+      if (key.startsWith("node:"))
+        usage.set(style.color, (usage.get(style.color) ?? 0) + 1);
+    }
     for (const group of list) {
       if (!originals.has(group.key)) {
+        let color = "#435c71";
+        if (!group.edge) {
+          color = colors.reduce((a, b) =>
+            (usage.get(a) ?? 0) <= (usage.get(b) ?? 0) ? a : b,
+          );
+          if (!styles.has(group.key))
+            usage.set(color, (usage.get(color) ?? 0) + 1);
+        }
         originals.set(group.key, {
           caption: "auto",
           size: group.edge ? 2 : 42,
-          color: group.edge ? "#435c71" : colors[index % colors.length]!,
+          color,
         });
         if (!styles.has(group.key)) reset(group.key);
       }
-      if (!group.edge) index++;
     }
   },
   { flush: "sync", immediate: true },
@@ -1329,8 +1343,9 @@ onBeforeUnmount(() => {
               </td>
               <td>
                 <button v-if="row.link" @click="inspect(row.link)">
-                  {{ itemTitle(row.link) }}</button
-                ><template v-else>{{ row.object }}</template>
+                  {{ itemTitle(row.link) }}</button><template v-else>{{
+                  row.object
+                }}</template>
               </td>
             </tr>
           </tbody>

@@ -1,11 +1,11 @@
-import type { Item } from "./graph";
+import type { Item, Row } from "./graph";
 
 export type Lens =
   | { mode: "stored" }
   | { mode: "reference"; label: string; field: string; target: string }
   | { mode: "through"; incoming: string; outgoing: string; field: string };
 
-export function projectScene(items: Item[], lens: Lens): Item[] {
+export function projectScene(items: Item[], lens: Lens, rows: Row[]): Item[] {
   if (lens.mode === "stored") return items;
   const nodes = items.filter((i) => !i.source);
   if (lens.mode === "reference") {
@@ -28,6 +28,8 @@ export function projectScene(items: Item[], lens: Lens): Item[] {
     }
     return [...items, ...links];
   }
+  // Only the middle variable of a returned pattern identifies a link record.
+  const records = new Set(rows.map((row) => row.fields.v));
   // Fold only unambiguous records. Never discard an additional incident edge.
   const incident = new Map<string, Item[]>();
   for (const e of items) {
@@ -42,6 +44,7 @@ export function projectScene(items: Item[], lens: Lens): Item[] {
   const remove = new Set<string>();
   const ends = new Set<string>();
   for (const n of nodes) {
+    if (!records.has(n.id)) continue;
     const pair = incident.get(n.id);
     if (pair?.length !== 2 || ends.has(n.id)) continue;
     const a = pair.find((e) => e.target === n.id && e.kind === lens.incoming);

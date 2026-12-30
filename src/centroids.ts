@@ -6,6 +6,7 @@ import type { Item } from "./graph";
 export function unpack(cy: cytoscape.Core) {
   cy.elements(".aggregate").remove();
   cy.elements(".packed").removeClass("packed");
+  cy.elements(".overview").removeStyle("font-size").removeClass("overview");
 }
 export function cluster(
   cy: cytoscape.Core,
@@ -35,6 +36,15 @@ export function cluster(
   const groups = scene.groups.filter((g) => g.members.length > 1);
   cy.batch(() => {
     unpack(cy);
+    // Compensate for fit-to-view scaling, capped at twice the normal size for dense maps.
+    if (scale * 13 < 11)
+      cy.nodes()
+        .addClass("overview")
+        .style("font-size", Math.min(26, 11 / scale));
+    if (scale * 12 < 10)
+      cy.edges()
+        .addClass("overview")
+        .style("font-size", Math.min(24, 10 / scale));
     for (const g of groups) {
       const ids = g.members.map((p) => p.id);
       for (const id of ids) cy.getElementById(id).addClass("packed");
