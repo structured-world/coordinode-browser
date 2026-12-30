@@ -104,7 +104,10 @@ function fit() {
   frameNodes(visible);
 }
 function frameNodes(points: Vector3[]) {
-  if (!points.length || !width || !height) return;
+  if (!points.length || !width || !height) {
+    invalidate();
+    return;
+  }
   cards.value = [];
   const center = new Vector3();
   for (const p of points) center.add(p);

@@ -219,6 +219,14 @@ for (const [host, url] of targets) {
         await panel.getByLabel("Zoom out").click();
       await group.click();
       await check();
+
+      // Muting the final type must also clear the old clickable scene.
+      await panel.getByLabel("Style node " + label).click();
+      await p.getByText("Hide type", { exact: true }).click();
+      await expect(panel.locator(".cn-tabs")).toContainText("0 of 3 nodes");
+      await expect(view.locator("button, .nameplate, g path")).toHaveCount(0);
+      await p.getByText("Show type", { exact: true }).click();
+      await check();
     },
   );
 
