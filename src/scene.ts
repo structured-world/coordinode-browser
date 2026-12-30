@@ -1,4 +1,4 @@
-import type { Item, Row } from "./graph";
+import { displayProperty, type Item, type Row } from "./graph";
 
 export type Lens =
   | { mode: "stored" }
@@ -52,9 +52,11 @@ export function projectScene(items: Item[], lens: Lens, rows: Row[]): Item[] {
     if (!a || !b || a === b || remove.has(a.source!) || remove.has(b.target!))
       continue;
     const kind =
-      lens.field && Object.hasOwn(n.props, lens.field)
-        ? lens.field + " " + n.props[lens.field]
-        : n.caption;
+      n.nodeType && (!lens.field || lens.field === n.nodeType.property)
+        ? n.nodeType.name
+        : lens.field && Object.hasOwn(n.props, lens.field)
+          ? lens.field + " " + n.props[lens.field]
+          : n.caption;
     ends.add(a.source!);
     ends.add(b.target!);
     remove.add(n.id);
@@ -65,6 +67,7 @@ export function projectScene(items: Item[], lens: Lens, rows: Row[]): Item[] {
       via: n.id,
       kind,
       caption: kind,
+      ...(n.nodeType && { nodeType: n.nodeType }),
       props: n.props,
       source: a.source!,
       target: b.target!,
@@ -194,8 +197,12 @@ export function statements(items: Item[]) {
         link: i.target!,
         edge: i.id,
       });
-    for (const [key, value] of Object.entries(i.props))
-      rows.push({ subject: i.id, predicate: key, object: value });
+    for (const key of Object.keys(i.props))
+      rows.push({
+        subject: i.id,
+        predicate: key,
+        object: displayProperty(i, key),
+      });
   }
   return rows;
 }

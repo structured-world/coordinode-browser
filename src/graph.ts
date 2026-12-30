@@ -1,4 +1,5 @@
 import type { Scalar } from "./properties";
+import type { NodeType } from "./rpc/inspect";
 import type { PropertyValue } from "./rpc/coordinode/v1/common/types";
 export interface Hop {
   source: string;
@@ -11,6 +12,7 @@ export interface Path {
   rels: Hop[];
 }
 export interface Row {
+  nodeTypes?: Record<string, NodeType>;
   types?: Record<string, Scalar>;
   fields: Record<string, string>;
   paths: Record<string, Path>;
@@ -28,6 +30,7 @@ export type Execute = (
 export type Item = {
   id: string;
   kind: string;
+  nodeType?: NodeType;
   caption: string;
   props: Record<string, string>;
   types?: Record<string, Scalar>;
@@ -36,6 +39,16 @@ export type Item = {
   source?: string;
   target?: string;
 };
+
+export function displayKind(item: Item) {
+  return !item.source && item.nodeType ? item.nodeType.name : item.kind;
+}
+
+export function displayProperty(item: Item, key: string) {
+  return item.nodeType?.property === key
+    ? item.nodeType.name
+    : item.props[key]!;
+}
 
 export const links = "MATCH p = (a)-[r]->(b) RETURN p, a, r, b LIMIT 50";
 export const nodes = "MATCH (n) RETURN n LIMIT 50";
@@ -88,22 +101,29 @@ export function neighbors(
 
 export function project(rows: Row[], previous: Item[] = []) {
   const graph = new Map(previous.map((item) => [item.id, item]));
-  function node(id: string, kind?: string, props: Record<string, string> = {}) {
+  function node(
+    id: string,
+    kind?: string,
+    props: Record<string, string> = {},
+    nodeType?: NodeType,
+  ) {
     if (!id) return;
     const old = graph.get(id);
     if (!kind && old) return;
     graph.set(id, {
       id,
       kind: kind ?? "Node",
+      ...(nodeType && { nodeType }),
       caption:
         props.name ??
         props.title ??
         props.label ??
+        nodeType?.name ??
         (kind ? kind + " " + id : id),
       props,
     });
   }
-  for (const { fields, paths, types } of rows) {
+  for (const { fields, paths, types, nodeTypes } of rows) {
     const properties = (name: string) =>
       Object.fromEntries(
         Object.entries(fields)
@@ -124,7 +144,19 @@ export function project(rows: Row[], previous: Item[] = []) {
       const id = fields[name],
         source = fields[name + ".__src__"],
         target = fields[name + ".__tgt__"];
-      if (key === name + ".__label__" && id) node(id, value, properties(name));
+      if (key === name + ".__label__" && id) {
+        const props = properties(name);
+        const type =
+          nodeTypes && Object.hasOwn(nodeTypes, name)
+            ? nodeTypes[name]
+            : undefined;
+        node(
+          id,
+          value,
+          props,
+          type && Object.hasOwn(props, type.property) ? type : undefined,
+        );
+      }
       if (key === name + ".__type__" && source && target) {
         relationships.push({
           name,

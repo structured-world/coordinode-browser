@@ -19,12 +19,13 @@ function rpcError(error: unknown): never {
   }
   throw error;
 }
-function unpack({ fields, paths, scalars }: Row) {
+function unpack({ fields, paths, scalars, nodeTypes }: Row) {
   const cells = editable(scalars);
   const types = Object.fromEntries(cells.map((f) => [f.key, f.type]));
   const values = Object.fromEntries(cells.map((f) => [f.key, f.text]));
   return {
     fields: { ...fields, ...values },
+    nodeTypes,
     types,
     paths: Object.fromEntries(
       Object.entries(paths).map(([k, p]) => [

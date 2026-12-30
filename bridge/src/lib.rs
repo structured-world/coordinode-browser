@@ -2,6 +2,7 @@
 use coordinode_core::graph::types::Value;
 use coordinode_embed::{Database, db::StatementOptions};
 use std::{
+    collections::BTreeMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -21,6 +22,7 @@ mod inspector {
         tonic::include_proto!("inspector.v1");
     }
 }
+pub use inspector::v1::NodeType;
 use inspector::v1::*;
 use inspector_server::{Inspector, InspectorServer};
 mod edit;
@@ -33,11 +35,60 @@ pub use panel::mount_panel;
 type Answer = Result<InspectResponse, Status>;
 type Work<'a> = Box<dyn FnOnce(&Database) + Send + 'a>;
 type Access = dyn Fn(Work<'_>) + Send + Sync;
-pub struct Panel(Arc<Access>, Arc<Semaphore>);
+type TypeResolver = fn(ProjectedNode<'_>) -> Option<NodeType>;
+
+/// A node in a query result, scoped to its own projected columns.
+pub struct ProjectedNode<'a> {
+    pub label: &'a str,
+    variable: &'a str,
+    fields: &'a BTreeMap<String, Value>,
+}
+
+impl ProjectedNode<'_> {
+    fn property(&self, key: &str) -> Option<&Value> {
+        self.fields.get(&format!("{}.{key}", self.variable))
+    }
+
+    pub fn text(&self, key: &str) -> Option<&str> {
+        match self.property(key)? {
+            Value::String(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    pub fn integer(&self, key: &str) -> Option<i64> {
+        match self.property(key)? {
+            Value::Int(value) => Some(*value),
+            _ => None,
+        }
+    }
+}
+
+pub struct Panel {
+    run: Arc<Access>,
+    gate: Arc<Semaphore>,
+    resolve: Option<TypeResolver>,
+}
 
 pub fn service(run: impl Fn(Work<'_>) + Send + Sync + 'static) -> InspectorServer<Panel> {
-    InspectorServer::new(Panel(Arc::new(run), Arc::new(Semaphore::new(1))))
-        .max_decoding_message_size(65536)
+    inspector_service(Arc::new(run), None)
+}
+
+/// Resolve application types from the same projected values as the displayed row.
+pub fn service_with_node_types(
+    run: impl Fn(Work<'_>) + Send + Sync + 'static,
+    resolve: TypeResolver,
+) -> InspectorServer<Panel> {
+    inspector_service(Arc::new(run), Some(resolve))
+}
+
+fn inspector_service(run: Arc<Access>, resolve: Option<TypeResolver>) -> InspectorServer<Panel> {
+    InspectorServer::new(Panel {
+        run,
+        gate: Arc::new(Semaphore::new(1)),
+        resolve,
+    })
+    .max_decoding_message_size(65536)
 }
 
 fn failure(code: Code, reason: &str, message: impl Into<String>) -> Status {
@@ -54,12 +105,12 @@ impl Panel {
         work: impl FnOnce(&Database) -> Result<T, Status> + Send + 'static,
     ) -> Result<Response<T>, Status> {
         let permit = self
-            .1
+            .gate
             .clone()
             .acquire_owned()
             .await
             .map_err(|_| failure(Code::Unavailable, "CLOSED", "Inspector closed"))?;
-        let run = self.0.clone();
+        let run = self.run.clone();
         tokio::task::spawn_blocking(move || {
             let _permit = permit;
             let mut answer = None;
@@ -79,7 +130,8 @@ impl Inspector for Panel {
         &self,
         request: Request<InspectRequest>,
     ) -> Result<Response<InspectResponse>, Status> {
-        self.perform(move |db| execute(db, request.into_inner()))
+        let resolve = self.resolve;
+        self.perform(move |db| execute(db, request.into_inner(), resolve))
             .await
     }
     async fn explain(
@@ -107,7 +159,8 @@ impl Inspector for Panel {
         &self,
         request: Request<PatchNodeRequest>,
     ) -> Result<Response<Row>, Status> {
-        self.perform(move |db| edit::save(db, request.into_inner()))
+        let resolve = self.resolve;
+        self.perform(move |db| edit::save(db, request.into_inner(), resolve))
             .await
     }
 }
@@ -133,7 +186,7 @@ fn options() -> StatementOptions {
         ..Default::default()
     }
 }
-fn execute(db: &Database, request: InspectRequest) -> Answer {
+fn execute(db: &Database, request: InspectRequest, resolve: Option<TypeResolver>) -> Answer {
     let parameters = if request.parameters.is_empty() {
         None
     } else {
@@ -151,7 +204,7 @@ fn execute(db: &Database, request: InspectRequest) -> Answer {
         .map_err(database_error)?;
     let execution_us = start.elapsed().as_micros() as u64;
     let commit_ts = result.commit_ts();
-    let mut response = display(result.rows).map_err(|status| {
+    let mut response = display(result.rows, resolve).map_err(|status| {
         if commit_ts.is_some() {
             failure(status.code(), "COMMITTED_RESULT_LIMIT", "Write committed. Result exceeds the display limit. Query the data instead of repeating the write.")
         } else {
@@ -163,7 +216,7 @@ fn execute(db: &Database, request: InspectRequest) -> Answer {
     Ok(response)
 }
 
-fn display(rows: Vec<std::collections::BTreeMap<String, Value>>) -> Answer {
+fn display(rows: Vec<BTreeMap<String, Value>>, resolve: Option<TypeResolver>) -> Answer {
     let limit = || {
         failure(
             Code::ResourceExhausted,
@@ -178,6 +231,25 @@ fn display(rows: Vec<std::collections::BTreeMap<String, Value>>) -> Answer {
     let mut bytes = 0;
     for fields in rows {
         let mut row = Row::default();
+        if let Some(resolve) = resolve {
+            for (key, value) in &fields {
+                let (Some(variable), Value::String(label)) =
+                    (key.strip_suffix(".__label__"), value)
+                else {
+                    continue;
+                };
+                let node = ProjectedNode {
+                    label,
+                    variable,
+                    fields: &fields,
+                };
+                if let Some(kind) = resolve(node)
+                    && !kind.name.trim().is_empty()
+                {
+                    row.node_types.insert(variable.to_owned(), kind);
+                }
+            }
+        }
         for (key, value) in fields {
             match value {
                 Value::Path(path) => {
