@@ -1,0 +1,15 @@
+listen:
+  http: "127.0.0.1:27481"
+upstream:
+  default: "http://127.0.0.1:27480"
+descriptors:
+  - file: ".generated/cypher.bin"
+service:
+  name: "coordinode-browser"
+cors:
+  origins:
+    - "http://127.0.0.1:28181"
+    - "http://127.0.0.1:5173"
+  grpc_web: true
+grpc_web:
+  translate: true

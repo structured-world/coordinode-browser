@@ -1,0 +1,56 @@
+{
+  "name": "coordinode-browser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Quasar graph explorer for CoordiNode Cypher queries",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "generate": "node -e \"require('fs').mkdirSync('.generated',{recursive:true})\" && protoc -Icontracts --include_imports --descriptor_set_out=.generated/cypher.bin --ts_opt=generate_dependencies --ts_out=.generated coordinode/v1/query/cypher.proto coordinode/v2/graph/schema.proto && protoc -Ibridge -Icontracts --ts_out=.generated bridge/inspect.proto && tsc --ignoreConfig --strict --module esnext --moduleResolution bundler --target es2022 --declaration --outDir src/rpc .generated/inspect.client.ts .generated/coordinode/v1/query/cypher.client.ts .generated/coordinode/v2/graph/schema.client.ts",
+    "dev": "npm run generate && vite",
+    "build": "npm run generate && vue-tsc --noEmit && vite build",
+    "build:panel": "npm run generate && vue-tsc --noEmit && vite build --mode panel",
+    "check": "node --import tsx --test tests/*.test.ts",
+    "e2e": "playwright test tests/live.spec.ts tests/explore.spec.ts --workers=1",
+    "clean": "node -e \"for(const output of ['dist','test-results','.generated','src/rpc']) require('fs').rmSync(output,{recursive:true,force:true})\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/structured-world/coordinode-browser.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/structured-world/coordinode-browser/issues"
+  },
+  "homepage": "https://github.com/structured-world/coordinode-browser#readme",
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@protobuf-ts/grpcweb-transport": "^2.11.1",
+    "@protobuf-ts/runtime": "^2.11.1",
+    "@protobuf-ts/runtime-rpc": "^2.11.1",
+    "@quasar/extras": "^2.1.0",
+    "cytoscape": "^3.35.1",
+    "cytoscape-svg": "^0.4.0",
+    "d3-force-3d": "^3.0.9",
+    "pinia": "^4.1.1",
+    "quasar": "^2.37.0",
+    "three": "^0.188.0",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@protobuf-ts/plugin": "^2.11.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.18",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.6",
+    "vue-tsc": "^3.4.5"
+  }
+}
