@@ -1,0 +1,94 @@
+syntax = "proto3";
+package inspector.v1;
+
+import "coordinode/v1/common/types.proto";
+
+service Inspector {
+  rpc Inspect(InspectRequest) returns (InspectResponse);
+  rpc Explain(ExplainRequest) returns (Explanation);
+  rpc Schema(SchemaRequest) returns (SchemaResponse);
+  rpc LoadNode(LoadNodeRequest) returns (EditableNode);
+  rpc PatchNode(PatchNodeRequest) returns (Row);
+}
+
+message SchemaRequest {}
+message SchemaResponse {
+  // Node labels from the catalog and stored node counts.
+  repeated SchemaEntry labels = 1;
+  // Relationship types declared or present in storage.
+  repeated SchemaEntry relationships = 2;
+}
+message SchemaEntry {
+  // Case-sensitive label or relationship name from the open database.
+  string name = 1;
+  // Property names declared by this type, including computed fields.
+  repeated string properties = 2;
+  // Live node count from the database, absent for relationship types.
+  optional uint64 count = 3;
+  // Immutable key property identifying a parallel relationship, when declared.
+  optional string discriminator = 4;
+}
+message LoadNodeRequest {
+  // The selected node's storage ID in the host database.
+  uint64 node_id = 1;
+}
+message EditableNode {
+  // Nonzero version of the same snapshot as the properties, big-endian uint64.
+  bytes revision = 1;
+  // Existing scalar fields with their original database types.
+  map<string, coordinode.v1.common.PropertyValue> properties = 2;
+}
+message PatchNodeRequest {
+  // The selected node's storage ID in the host database.
+  uint64 node_id = 1;
+  // Original revision returned by LoadNode. A mismatch prevents the write.
+  bytes revision = 2;
+  // Developer changes to existing scalar fields, retaining their types.
+  map<string, coordinode.v1.common.PropertyValue> changes = 3;
+}
+message InspectRequest {
+  // Developer Cypher statement executed directly on the disposable host database.
+  string query = 1;
+  // Scalar values supplied by the editor and bound to named Cypher parameters.
+  map<string, coordinode.v1.common.PropertyValue> parameters = 2;
+}
+message ExplainRequest {
+  // Developer statement to plan without executing it or modifying data.
+  string query = 1;
+}
+message Explanation {
+  // Database plan with cost estimates, operator hierarchy and planner notes.
+  string plan = 1;
+}
+message InspectResponse {
+  // Projected records in query order, at most 500 per inspection.
+  repeated Row rows = 1;
+  // Engine commit timestamp for an auto-committed write, absent for reads.
+  optional uint64 commit_ts = 2;
+  // Time spent executing the statement inside the host, in microseconds.
+  uint64 execution_us = 3;
+}
+message Row {
+  // Display-only values for non-editable result columns.
+  map<string, string> fields = 1;
+  // Named path projections, with the original direction for every hop.
+  map<string, Path> paths = 2;
+  // Scalar results with their original database type, keyed by result column.
+  map<string, coordinode.v1.common.PropertyValue> scalars = 3;
+}
+message Path {
+  // Stored node identifiers in traversal order, including repeated visits.
+  repeated uint64 nodes = 1;
+  // Stored relationships in traversal order, empty for an isolated node.
+  repeated Hop rels = 2;
+}
+message Hop {
+  // Stored start node, independent of the direction of traversal.
+  uint64 source = 1;
+  // Stored end node, independent of the direction of traversal.
+  uint64 target = 2;
+  // Relationship type in the inspected database.
+  string edge_type = 3;
+  // Typed identity of a parallel relationship when the schema declares one.
+  optional string discriminator = 4;
+}
