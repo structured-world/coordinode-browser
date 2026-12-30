@@ -100,7 +100,13 @@ for (const [host, url] of targets) {
       await expect(panel.locator(".facets button")).toHaveCount(4);
       await panel.locator(".facets button").first().click();
       await expect(panel.locator("aside button")).toHaveCount(6);
+      await expect(panel.locator(".cn-tabs")).toContainText(
+        "6 of 24 nodes · 0 of 0 edges",
+      );
       await panel.getByText("Show all", { exact: true }).click();
+      await expect(panel.locator(".cn-tabs")).toContainText(
+        "24 nodes · 0 edges",
+      );
       for (const mode of ["2D", "3D"]) {
         await panel.getByText(mode, { exact: true }).click();
         if (mode === "3D")
@@ -154,6 +160,73 @@ for (const [host, url] of targets) {
         "2 nodes · 0 edges",
       );
       await expect(panel.locator(".group-info")).toHaveCount(0);
+    },
+  );
+
+  // Fit and drill-down must show the entire filtered pair without a camera adjustment.
+  test(
+    host + " frames both names in a filtered 3D pair",
+    async ({ page: p }) => {
+      await p.setViewportSize({ width: 1280, height: 720 });
+      await open(p);
+      const label = unique();
+      await run(
+        p,
+        `CREATE (a:${label} {name:'North', team:'Ice'}),(b:${label} {name:'South', team:'Ice'}),(c:${label} {name:'East', team:'Sun'}) RETURN a,b,c`,
+      );
+      const panel = p.locator(".cn-browser");
+      await panel.getByLabel("Color by").selectOption("team");
+      await panel.locator(".facets button").filter({ hasText: "Ice" }).click();
+      await panel.getByText("3D", { exact: true }).click();
+      const view = panel.locator(".space");
+      const check = async () => {
+        await expect
+          .poll(async () =>
+            (await view.locator(".nameplate text").allTextContents()).sort(),
+          )
+          .toEqual(["North", "South"]);
+        const clear = await view.evaluate((el) => {
+          const area = el.getBoundingClientRect();
+          const cards = [...el.querySelectorAll(".nameplate rect")].map((r) =>
+            r.getBoundingClientRect(),
+          );
+          const balls = [...el.querySelectorAll("button")].map((b) =>
+            b.getBoundingClientRect(),
+          );
+          return cards.every(
+            (c) =>
+              c.left >= area.left &&
+              c.right <= area.right &&
+              c.top >= area.top &&
+              c.bottom <= area.bottom &&
+              [...balls, ...cards].every(
+                (b) =>
+                  b === c ||
+                  c.right < b.left ||
+                  b.right < c.left ||
+                  c.bottom < b.top ||
+                  b.bottom < c.top,
+              ),
+          );
+        });
+        expect(clear).toBe(true);
+      };
+      await check();
+      await panel.getByLabel("Fit graph").click();
+      await check();
+      const group = view.locator(".cluster");
+      for (let i = 0; i < 14 && !(await group.count()); i++)
+        await panel.getByLabel("Zoom out").click();
+      await group.click();
+      await check();
+
+      // Muting the final type must also clear the old clickable scene.
+      await panel.getByLabel("Style node " + label).click();
+      await p.getByText("Hide type", { exact: true }).click();
+      await expect(panel.locator(".cn-tabs")).toContainText("0 of 3 nodes");
+      await expect(view.locator("button, .nameplate, g path")).toHaveCount(0);
+      await p.getByText("Show type", { exact: true }).click();
+      await check();
     },
   );
 

@@ -205,6 +205,21 @@ const shown = computed(() => {
 const visibleItems = computed(() =>
   items.value.filter((i) => shown.value.has(i.id)),
 );
+const graphCounts = computed(() => {
+  const total = vertices.value.length;
+  const edges = items.value.length - total;
+  const filtered = visibleItems.value.length !== items.value.length;
+  const nodes = filtered
+    ? visibleItems.value.filter((i) => !i.source).length
+    : total;
+  const count = (n: number, all: number, noun: string) =>
+    (filtered ? n + " of " : "") + all + " " + noun + (all === 1 ? "" : "s");
+  return (
+    count(nodes, total, "node") +
+    " · " +
+    count(visibleItems.value.length - nodes, edges, "edge")
+  );
+});
 const findText = ref("");
 const rowFilter = ref("");
 const sortBy = ref<{ field: string; descending: boolean }>();
@@ -612,6 +627,17 @@ function layout() {
   const circle =
     layoutName.value === "circle" ||
     (layoutName.value === "auto" && count <= 6 && cy.edges().length > 0);
+  // Give automatic layouts room for horizontal captions on wide canvases.
+  const aspect = cy.width() / Math.max(1, cy.height());
+  const height = 150 * Math.sqrt(count / aspect);
+  const bounds =
+    layoutName.value === "auto" &&
+    !circle &&
+    cy.edges().length &&
+    !pinned.size &&
+    aspect > 1
+      ? { boundingBox: { x1: 0, y1: 0, w: height * aspect, h: height } }
+      : {};
   // Reserve the chord between nodes for both captions and the arrowhead.
   const space =
     circle && count > 1
@@ -624,6 +650,7 @@ function layout() {
   cy.elements(":visible")
     .layout({
       ...space,
+      ...bounds,
       name:
         layoutName.value === "auto"
           ? cy.edges().length
@@ -808,6 +835,7 @@ onMounted(() => {
         },
       },
       { selector: ".packed", style: { visibility: "hidden" } },
+      { selector: ".crowded", style: { label: "" } },
       {
         selector: "node.aggregate",
         style: {
@@ -1059,11 +1087,7 @@ onBeforeUnmount(() => {
       >
         {{ tab }}
       </button>
-      <span
-        >{{ vertices.length }} {{ vertices.length === 1 ? "node" : "nodes" }} ·
-        {{ items.length - vertices.length }}
-        {{ items.length - vertices.length === 1 ? "edge" : "edges" }}</span
-      >
+      <span>{{ graphCounts }}</span>
       <span class="group-info" v-if="clustered && store.view === 'graph'"
         >{{ clustered }} {{ clustered === 1 ? "cluster" : "clusters" }}</span
       >

@@ -22,6 +22,7 @@ import {
   forceCollide,
 } from "d3-force-3d";
 import { aggregate, type Group, type Point } from "./scene";
+import { CaptionSpace, captionSize, centered, placeCard } from "./captions";
 import type { Item } from "./graph";
 
 const props = defineProps<{
@@ -53,6 +54,22 @@ let renderer: WebGLRenderer,
   observer: ResizeObserver;
 const geometry = new SphereGeometry(1, 24, 16),
   material = new MeshStandardMaterial({ roughness: 0.38 });
+const measure = document.createElement("canvas").getContext("2d")!;
+const cards = shallowRef<
+  {
+    id: string;
+    text: string;
+    color: string;
+    font: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    slot: number;
+    anchorX: number;
+    anchorY: number;
+  }[]
+>([]);
 const marks = shallowRef<
   (Group & {
     r: number;
@@ -82,31 +99,62 @@ function invalidate() {
 }
 function fit() {
   if (!orbit || !positions.size) return;
+  const visible: Vector3[] = [];
+  for (const [id, p] of positions) if (props.shown.has(id)) visible.push(p);
+  frameNodes(visible);
+}
+function frameNodes(points: Vector3[]) {
+  if (!points.length || !width || !height) {
+    invalidate();
+    return;
+  }
+  cards.value = [];
   const center = new Vector3();
-  let n = 0;
-  for (const [id, p] of positions)
-    if (props.shown.has(id)) {
-      center.add(p);
-      n++;
-    }
-  if (!n) return;
-  center.divideScalar(n);
-  let radius = 24;
-  for (const [id, p] of positions)
-    if (props.shown.has(id)) radius = Math.max(radius, p.distanceTo(center));
-  const dist =
-    ((radius / Math.sin((camera.fov * Math.PI) / 360)) * 1.1) /
-    Math.min(1, camera.aspect);
+  for (const p of points) center.add(p);
+  center.divideScalar(points.length);
+  const direction = new Vector3(0, 0, 1);
+  const halfFov = (camera.fov * Math.PI) / 360;
+  let distance: number;
+  if (points.length === 2) {
+    // View the pair broadside. Both centers then have equal depth even
+    // when the original camera was looking straight down the link.
+    const delta = points[1]!.clone().sub(points[0]!);
+    const across = Math.hypot(delta.x, delta.z);
+    if (across) direction.set(-delta.z, 0, delta.x).normalize();
+    const horizontal = Math.min(
+      height * 0.82,
+      Math.max(width * 0.4, width - 220),
+    );
+    const vertical = Math.max(height * 0.4, height - 136);
+    distance =
+      (height / (2 * Math.tan(halfFov))) *
+      Math.max(across / horizontal, Math.abs(delta.y) / vertical);
+  } else {
+    let radius = 24;
+    for (const p of points) radius = Math.max(radius, p.distanceTo(center));
+    distance =
+      ((radius / Math.sin(halfFov)) * 1.1) / Math.min(1, camera.aspect);
+  }
+  // Keep the entire scene in front of the camera when framing a subgroup.
+  const framingDistance = Math.max(orbit.minDistance, distance);
+  let eyeDistance = framingDistance;
+  for (const [id, point] of positions)
+    if (props.shown.has(id))
+      eyeDistance = Math.max(
+        eyeDistance,
+        point.distanceTo(center) + orbit.minDistance,
+      );
+  camera.zoom = eyeDistance / framingDistance;
+  camera.updateProjectionMatrix();
   orbit.target.copy(center);
-  camera.position.copy(center).add(new Vector3(0, 0, dist));
+  camera.position.copy(center).addScaledVector(direction, eyeDistance);
   orbit.update();
   invalidate();
 }
-function zoom(factor: number, center = orbit.target) {
-  const vector = camera.position.clone().sub(orbit.target);
-  orbit.target.copy(center);
-  camera.position.copy(center).add(vector.multiplyScalar(1 / factor));
-  orbit.update();
+function zoom(factor: number) {
+  // Magnify the projection without dollying through foreground nodes.
+  camera.zoom = Math.max(0.1, Math.min(64, camera.zoom * factor));
+  camera.updateProjectionMatrix();
   invalidate();
 }
 function open(g: Group) {
@@ -114,9 +162,7 @@ function open(g: Group) {
     emit("choose", g.id);
     return;
   }
-  const center = new Vector3();
-  for (const p of g.members) center.add(positions.get(p.id)!);
-  zoom(2.4, center.divideScalar(g.members.length));
+  frameNodes(g.members.map((p) => positions.get(p.id)!));
 }
 function layout() {
   if (!renderer) return;
@@ -183,7 +229,8 @@ function draw() {
     props.items.filter((i) => props.shown.has(i.id)),
     props.radius,
   );
-  const pxScale = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
+  const pxScale =
+    (2 * Math.tan((camera.getEffectiveFOV() * Math.PI) / 360)) / height;
   const matrix = new Matrix4();
   balls.count = groups.length;
   const rendered = groups.map((g, index) => {
@@ -194,8 +241,9 @@ function draw() {
     const depth = -world.clone().applyMatrix4(camera.matrixWorldInverse).z;
     const screen = world.clone().project(camera);
     const style = count === 1 ? props.styleOf(lookup.get(g.id)!) : undefined;
+    const projectedRadius = style ? (style.size * 0.33) / (pxScale * depth) : 0;
     const radius = style
-      ? Math.min(30, Math.max(6, (style.size * 0.33) / (pxScale * depth)))
+      ? Math.min(30, Math.max(6, projectedRadius))
       : 18 + Math.min(10, Math.log2(count));
     const scale = radius * depth * pxScale;
     const colors = [...g.colors].sort((a, b) => b[1] - a[1]);
@@ -217,6 +265,10 @@ function draw() {
       x: ((screen.x + 1) * width) / 2,
       y: ((1 - screen.y) * height) / 2,
       r: radius,
+      font: captionSize(
+        projectedRadius,
+        g.id === props.selected || props.pinned.has(g.id),
+      ),
       label: style?.text,
       depth,
       fill,
@@ -227,6 +279,37 @@ function draw() {
   if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
   renderer.render(scene, camera);
   marks.value = rendered.sort((a, b) => b.depth - a.depth);
+  const space = new CaptionSpace();
+  space.reserve({ x1: 0, y1: 0, x2: 280, y2: 32 });
+  space.reserve({ x1: 0, y1: height - 62, x2: 200, y2: height });
+  space.reserve({ x1: width - 140, y1: height - 62, x2: width, y2: height });
+  for (const g of rendered) {
+    const size = 2 * g.r + 10;
+    space.reserve(centered(g.x, g.y, size, size));
+  }
+  const previous = new Map(cards.value.map((c) => [c.id, c.slot]));
+  const placed: typeof cards.value = [];
+  for (let i = rendered.length - 1; i >= 0; i--) {
+    const g = rendered[i]!;
+    if (!g.label || !g.font) continue;
+    measure.font = "600 " + g.font + "px system-ui";
+    const w = Math.ceil(measure.measureText(g.label).width) + 24;
+    const h = g.font + 12;
+    const pos = placeCard(space, width, height, g, w, h, previous.get(g.id));
+    if (!pos) continue;
+    placed.push({
+      ...pos,
+      w,
+      h,
+      id: g.id,
+      text: g.label,
+      font: g.font,
+      color: g.fill,
+      anchorX: g.x,
+      anchorY: g.y,
+    });
+  }
+  cards.value = placed;
   emit("clusters", rendered.filter((g) => g.members.length > 1).length);
   const coords = new Map(rendered.map((g) => [g.id, g]));
   const parallels = new Map<string, number>();
@@ -249,6 +332,11 @@ function draw() {
       style = props.styleOf(e);
     const loop = a === b,
       offset = a.r + 35 + lane * 18;
+    const x = loop ? a.x : (a.x + 2 * cx + b.x) / 4;
+    const y = loop ? a.y - offset * 1.25 : (a.y + 2 * cy + b.y) / 4;
+    const text = edges.length > 1 ? "×" + edges.length : style.text;
+    measure.font = "12px system-ui";
+    const box = centered(x, y, measure.measureText(text).width + 8, 18);
     return {
       id: e.id,
       path: loop
@@ -269,16 +357,17 @@ function draw() {
           " " +
           -a.r
         : "M" + a.x + " " + a.y + "Q" + cx + " " + cy + " " + ex + " " + ey,
-      x: loop ? a.x : (a.x + 2 * cx + b.x) / 4,
-      y: loop ? a.y - offset * 1.25 : (a.y + 2 * cy + b.y) / 4,
+      x,
+      y,
       label:
-        edges.length > 1
-          ? "×" + edges.length
-          : len - a.r - b.r < 6 * style.text.length &&
-              e.id !== props.selected &&
-              !loop
-            ? ""
-            : style.text,
+        text &&
+        box.x1 >= 0 &&
+        box.y1 >= 0 &&
+        box.x2 <= width &&
+        box.y2 <= height &&
+        space.place(box)
+          ? text
+          : "",
       virtual: !!e.via,
       color: props.route.includes(e.id) ? "#e18c0e" : style.color,
       width: e.id === props.selected ? 4 : Math.min(5, style.size),
@@ -316,9 +405,12 @@ onMounted(() => {
   resize();
   layout();
 });
-watch(() => props.items, layout);
+watch([() => props.items, () => props.shown], ([items], [before]) => {
+  if (items !== before) layout();
+  else fit();
+});
 watch(
-  () => [props.shown, props.radius, props.selected, props.route, props.pinned],
+  () => [props.radius, props.selected, props.route, props.pinned],
   invalidate,
   { deep: true },
 );
@@ -388,13 +480,14 @@ async function snapshot(format: "png" | "svg") {
         });
         offset += n;
       }
-    element(svg, "text", {
-      x: g.x,
-      y: g.y + (count > 1 ? 4 : g.r + 15),
-      "text-anchor": "middle",
-      fill: count > 1 ? "white" : "#163543",
-      "font-weight": 600,
-    }).textContent = count > 1 ? String(count) : g.label!;
+    if (count > 1)
+      element(svg, "text", {
+        x: g.x,
+        y: g.y + 4,
+        "text-anchor": "middle",
+        fill: "white",
+        "font-weight": 600,
+      }).textContent = String(count);
   });
   const blob = new Blob([new XMLSerializer().serializeToString(svg)], {
     type: "image/svg+xml",
@@ -450,8 +543,71 @@ defineExpose({ zoom, fit, layout, invalidate, snapshot });
           marker-end="url(#cn-tip)"
           opacity=".7"
         />
-        <text :x="line.x" :y="line.y" text-anchor="middle" v-if="line.label">
+        <text
+          :x="line.x"
+          :y="line.y"
+          text-anchor="middle"
+          dominant-baseline="central"
+          font-size="12"
+          font-family="system-ui"
+          fill="#415f70"
+          paint-order="stroke"
+          stroke="#f6fafb"
+          stroke-width="4"
+          v-if="line.label"
+        >
           {{ line.label }}
+        </text>
+      </g>
+      <line
+        v-for="card in cards"
+        :key="'leader:' + card.id"
+        :x1="card.anchorX"
+        :y1="card.anchorY"
+        :x2="card.x"
+        :y2="card.y"
+        :stroke="card.color"
+        stroke-width="1.25"
+        opacity=".75"
+        pointer-events="none"
+      />
+      <g
+        v-for="card in cards"
+        :key="'name:' + card.id"
+        class="nameplate"
+        @pointerdown.stop
+        @click="emit('choose', card.id)"
+        @dblclick="emit('expand', card.id)"
+      >
+        <rect
+          :x="card.x - card.w / 2"
+          :y="card.y - card.h / 2"
+          :width="card.w"
+          :height="card.h"
+          :rx="card.h / 2"
+          fill="white"
+          fill-opacity=".97"
+          :stroke="card.color"
+          :stroke-opacity="card.id === selected ? 1 : 0.45"
+          :stroke-width="card.id === selected ? 2 : 1"
+        />
+        <circle
+          :cx="card.x - card.w / 2 + 9"
+          :cy="card.y"
+          r="3.5"
+          :fill="card.color"
+        />
+        <text
+          :x="card.x + 4"
+          :y="card.y"
+          text-anchor="middle"
+          dominant-baseline="central"
+          font-weight="600"
+          font-family="system-ui"
+          :font-size="card.font"
+          fill="#163543"
+        >
+          {{ card.text }}
         </text>
       </g>
     </svg>
@@ -486,9 +642,7 @@ defineExpose({ zoom, fit, layout, invalidate, snapshot });
       @click="open(g)"
       @dblclick="g.members.length === 1 && emit('expand', g.id)"
     >
-      <b v-if="g.members.length > 1">{{ g.members.length }}</b><span v-else>{{
-        g.label
-      }}</span>
+      <b v-if="g.members.length > 1">{{ g.members.length }}</b>
     </button>
     <small>Orbit · drag &nbsp; Pan · right drag &nbsp; Zoom · scroll</small>
   </div>
@@ -500,6 +654,8 @@ defineExpose({ zoom, fit, layout, invalidate, snapshot });
   overflow: hidden;
   background: radial-gradient(ellipse at center, #fff, #eaf2f4);
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 canvas,
 svg {
@@ -542,19 +698,10 @@ button:focus-visible {
 .route {
   box-shadow: 0 0 0 4px #f4ba4b;
 }
-span,
 small {
   position: absolute;
   white-space: nowrap;
   pointer-events: none;
-}
-span {
-  top: calc(100% + 4px);
-  color: #163543;
-  font: 600 12px system-ui;
-  text-shadow:
-    0 0 3px #fff,
-    0 0 4px #fff;
 }
 small {
   top: 10px;
@@ -565,11 +712,8 @@ small {
 g {
   cursor: pointer;
 }
-text {
-  fill: #4a6674;
-  font: 10px system-ui;
-  paint-order: stroke;
-  stroke: #f6fafb;
-  stroke-width: 4;
+.nameplate:hover rect {
+  stroke-opacity: 1;
+  stroke-width: 2;
 }
 </style>
