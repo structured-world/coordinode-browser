@@ -191,6 +191,31 @@ for (const [host, url] of targets) {
       await form.getByText("Explore", { exact: true }).click();
       const panel = p.locator(".cn-browser");
       await expect(panel.locator(".cn-tabs")).toContainText("2 nodes · 1 edge");
+      // The named link must use its legend color in both renderers.
+      const linkStyle = panel.getByLabel("Style relationship route Blue");
+      await linkStyle.click();
+      const swatch = p
+        .locator('.cn-style-menu .swatches button[aria-pressed="false"]')
+        .first();
+      const color = await swatch.evaluate(
+        (el) => getComputedStyle(el).backgroundColor,
+      );
+      await swatch.click();
+      await p.getByLabel("Close style").click();
+      await expect(linkStyle.locator("i").first()).toHaveCSS("color", color);
+      await panel.getByText("3D", { exact: true }).click();
+      await expect(panel.locator(".space g path")).toHaveCSS("stroke", color);
+      await panel.getByText("2D", { exact: true }).click();
+      const download = p.waitForEvent("download");
+      await panel.getByRole("link", { name: "SVG", exact: true }).click();
+      const svg = await readFile(await (await download).path(), "utf8");
+      const stroke = await p.evaluate((text) => {
+        const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+        return doc
+          .querySelector("path[stroke-dasharray]")
+          ?.getAttribute("stroke");
+      }, svg);
+      expect(stroke).toBe(color.replaceAll(" ", ""));
       await panel.getByText("facts", { exact: true }).click();
       await panel.getByLabel("Filter facts").fill("route Blue");
       await panel.locator(".facts td:nth-child(2) button").click();

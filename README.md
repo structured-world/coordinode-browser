@@ -152,6 +152,22 @@ let router = router.fallback_service(tower_http::services::ServeDir::new(ui));
    under `/__graph/`. Inspector RPCs use the same origin. The bridge targets
    CoordiNode Embed 0.20 and limits query results to 500 rows and 4 MiB.
 
+### Display application types
+
+When multiple record types share a storage label, register
+`graph_inspector::service_with_node_types(run, resolve)` in place of
+`service(run)`. The resolver receives a `ProjectedNode` for each returned
+node. Use its `label`, `text(key)` and `integer(key)` to read the record and
+decode its type with the host's own enum. Return `Some(NodeType { property:
+"category".into(), name: "Customer".into() })` for a known category and
+`None` to keep the stored label and value.
+
+Return whole nodes in the query. The panel uses these names for styling,
+filtering and facts. **Link record** uses the middle node's type when its
+caption field is empty or matches the type property. Select another field
+to override it. The table, schema, Cypher and property editor retain the
+original data.
+
 ## Verify
 
 `npm run build` generates the RPC clients, checks types and bundles the app.

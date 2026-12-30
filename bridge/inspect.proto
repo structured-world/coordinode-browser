@@ -75,6 +75,15 @@ message Row {
   map<string, Path> paths = 2;
   // Scalar results with their original database type, keyed by result column.
   map<string, coordinode.v1.common.PropertyValue> scalars = 3;
+  // Host-provided display types keyed by projected node variable. Absent for
+  // unknown types. The original columns and schema labels remain unchanged.
+  map<string, NodeType> node_types = 4;
+}
+message NodeType {
+  // Case-sensitive node property interpreted by the host, without the variable prefix.
+  string property = 1;
+  // Nonempty display name for this record, never a Cypher identifier or edit value.
+  string name = 2;
 }
 message Path {
   // Stored node identifiers in traversal order, including repeated visits.

@@ -1,4 +1,4 @@
-import type { Item } from "./graph";
+import { displayKind, displayProperty, type Item } from "./graph";
 
 export const colors = [
   "#087c72",
@@ -12,7 +12,8 @@ export const colors = [
 ];
 export type Appearance = { caption: string; color: string; size: number };
 export function typeKey(item: Item) {
-  return (item.source ? "edge:" : "node:") + item.kind;
+  if (item.source) return "edge:" + item.kind;
+  return item.nodeType ? "type:" + item.nodeType.name : "node:" + item.kind;
 }
 export function groups(items: Item[]) {
   const types = new Map<
@@ -21,6 +22,7 @@ export function groups(items: Item[]) {
       key: string;
       kind: string;
       edge: boolean;
+      derived: boolean;
       fields: Set<string>;
       count: number;
     }
@@ -31,8 +33,9 @@ export function groups(items: Item[]) {
     if (!group) {
       group = {
         key,
-        kind: item.kind,
+        kind: displayKind(item),
         edge: !!item.source,
+        derived: !!item.via,
         fields: new Set(),
         count: 0,
       };
@@ -45,11 +48,11 @@ export function groups(items: Item[]) {
 }
 export function caption(item: Item, mode: string) {
   if (mode === "hidden") return "";
-  if (mode === "type") return item.kind;
+  if (mode === "type") return displayKind(item);
   if (mode === "id") return item.id;
   if (mode.startsWith("field:")) {
     const key = mode.slice(6);
-    if (Object.hasOwn(item.props, key)) return item.props[key]!;
+    if (Object.hasOwn(item.props, key)) return displayProperty(item, key);
   }
   return item.caption;
 }

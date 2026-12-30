@@ -112,17 +112,19 @@ defineEmits<{ reset: [string]; toggle: [string] }>();
 }
 .cn-legend {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  max-height: 108px;
+  gap: 5px;
   align-items: center;
   overflow: auto;
   flex: none;
   border-bottom: var(--line);
-  padding: 9px 16px;
+  padding: 7px 14px;
 }
 .cn-legend button {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   border: 1px solid color-mix(in srgb, var(--ink) 24%, white);
   border-radius: 16px;
   background: color-mix(in srgb, var(--ink) 7%, white);
@@ -130,7 +132,7 @@ defineEmits<{ reset: [string]; toggle: [string] }>();
   cursor: pointer;
   white-space: nowrap;
   font: 600 12px system-ui;
-  padding: 4px 9px;
+  padding: 4px 7px;
 }
 .cn-legend button:hover {
   border-color: var(--ink);

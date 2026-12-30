@@ -280,11 +280,7 @@ function draw() {
             ? ""
             : style.text,
       virtual: !!e.via,
-      color: props.route.includes(e.id)
-        ? "#e18c0e"
-        : e.via
-          ? "#7559b8"
-          : style.color,
+      color: props.route.includes(e.id) ? "#e18c0e" : style.color,
       width: e.id === props.selected ? 4 : Math.min(5, style.size),
     };
   });

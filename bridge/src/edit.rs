@@ -1,7 +1,7 @@
 use super::coordinode::v1::common::{PropertyValue, Timestamp, property_value::Value as Scalar};
 use super::{
-    Code, Database, EditableNode, PatchNodeRequest, Row, Status, database_error, display, failure,
-    options,
+    Code, Database, EditableNode, PatchNodeRequest, Row, Status, TypeResolver, database_error,
+    display, failure, options,
 };
 use coordinode_core::graph::{node::NodeId, types::Value};
 use std::collections::{BTreeMap, HashMap};
@@ -45,7 +45,11 @@ pub(super) fn load(db: &Database, id: u64) -> Result<EditableNode, Status> {
     })
 }
 
-pub(super) fn save(db: &Database, request: PatchNodeRequest) -> Result<Row, Status> {
+pub(super) fn save(
+    db: &Database,
+    request: PatchNodeRequest,
+    resolve: Option<TypeResolver>,
+) -> Result<Row, Status> {
     let invalid = || {
         failure(
             Code::InvalidArgument,
@@ -100,7 +104,7 @@ pub(super) fn save(db: &Database, request: PatchNodeRequest) -> Result<Row, Stat
             &opts,
         )
         .map_err(database_error)?;
-    let row = display(rows).and_then(|mut result| result.rows.pop().ok_or_else(invalid));
+    let row = display(rows, resolve).and_then(|mut result| result.rows.pop().ok_or_else(invalid));
     match row {
         Ok(row) => {
             db.commit_transaction(tx).map_err(database_error)?;

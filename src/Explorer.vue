@@ -32,6 +32,8 @@ import { useExplorer } from "./session";
 import {
   links,
   nodes,
+  displayKind,
+  displayProperty,
   project,
   tableRows,
   type Row,
@@ -148,23 +150,27 @@ const hasColorField = computed(
   () => !!colorField.value && nodeFields.value.includes(colorField.value),
 );
 function category(i: Item) {
-  if (!colorField.value) return i.kind;
+  if (!colorField.value) return displayKind(i);
   return Object.hasOwn(i.props, colorField.value)
-    ? i.props[colorField.value]!
+    ? displayProperty(i, colorField.value)
     : undefined;
 }
 const facets = computed(() => {
   const counts = new Map<string, number>();
+  const typeColors = new Map<string, string>();
   for (const n of vertices.value) {
     const key = category(n);
-    if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (key === undefined) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (n.nodeType?.property === colorField.value)
+      typeColors.set(key, styles.get(typeKey(n))!.color);
   }
   return new Map(
     [...counts]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, count], i) => [
         k,
-        { count, color: colors[i % colors.length]! },
+        { count, color: typeColors.get(k) ?? colors[i % colors.length]! },
       ]),
   );
 });
@@ -418,15 +424,17 @@ watch(
   types,
   (list) => {
     // Keep distinct colors even when labels first appeared in separate queries.
-    const usage = new Map<string, number>();
+    const nodeColors = new Map<string, number>();
+    const linkColors = new Map<string, number>();
     for (const [key, style] of styles) {
-      if (key.startsWith("node:"))
-        usage.set(style.color, (usage.get(style.color) ?? 0) + 1);
+      const usage = key.startsWith("edge:") ? linkColors : nodeColors;
+      usage.set(style.color, (usage.get(style.color) ?? 0) + 1);
     }
     for (const group of list) {
       if (!originals.has(group.key)) {
         let color = "#435c71";
-        if (!group.edge) {
+        if (!group.edge || group.derived) {
+          const usage = group.edge ? linkColors : nodeColors;
           color = colors.reduce((a, b) =>
             (usage.get(a) ?? 0) <= (usage.get(b) ?? 0) ? a : b,
           );
@@ -459,8 +467,8 @@ const indexItems = computed(() => {
   return visibleItems.value.filter(
     (i) =>
       !needle ||
-      [i.id, i.kind, i.caption, ...Object.values(i.props)].some((s) =>
-        s.toLowerCase().includes(needle),
+      [i.id, i.kind, displayKind(i), i.caption, ...Object.values(i.props)].some(
+        (s) => s.toLowerCase().includes(needle),
       ),
   );
 });
@@ -797,8 +805,6 @@ onMounted(() => {
         selector: "edge[?virtual]",
         style: {
           "line-style": "dashed",
-          "line-color": "#7559b8",
-          "target-arrow-color": "#7559b8",
         },
       },
       { selector: ".packed", style: { visibility: "hidden" } },
@@ -1455,7 +1461,7 @@ onBeforeUnmount(() => {
               @click="choose('')"
             />
           </div>
-          <small>{{ selected.kind }}</small>
+          <small :title="selected.kind">{{ displayKind(selected) }}</small>
           <h2>{{ title(selected) }}</h2>
           <code>{{
             selected.source
@@ -1560,7 +1566,13 @@ onBeforeUnmount(() => {
           <dl>
             <template v-for="(value, key) in selected.props" :key="key"
               ><dt>{{ key }}</dt>
-              <dd>{{ value }}</dd></template
+              <dd>
+                {{
+                  selected.nodeType?.property === key
+                    ? selected.nodeType.name + " (" + value + ")"
+                    : value
+                }}
+              </dd></template
             >
           </dl>
           <q-btn
@@ -1649,12 +1661,13 @@ onBeforeUnmount(() => {
             <em
               v-if="
                 v.source ||
-                (title(v) !== v.kind && !title(v).startsWith(v.kind + ' '))
+                (title(v) !== displayKind(v) &&
+                  !title(v).startsWith(displayKind(v) + ' '))
               "
               >{{
                 v.source && title(v) === v.kind
                   ? v.source + " → " + v.target
-                  : v.kind
+                  : displayKind(v)
               }}</em
             >
           </button>
