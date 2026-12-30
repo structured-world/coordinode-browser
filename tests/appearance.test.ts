@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { caption, groups } from "../src/appearance.ts";
+import { caption, groups } from "../src/graph/appearance.ts";
 
 const item = {
   kind: "Route",

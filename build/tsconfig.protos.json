@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "rootDir": "../.generated",
+    "outDir": "../src/protos",
+    "declaration": true
+  },
+  "files": [
+    "../.generated/inspect.client.ts",
+    "../.generated/coordinode/v1/query/cypher.client.ts",
+    "../.generated/coordinode/v2/graph/schema.client.ts"
+  ]
+}

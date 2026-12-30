@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { caption, groups } from "../src/appearance.ts";
-import { project, tableRows } from "../src/graph.ts";
-import { projectScene, statements } from "../src/scene.ts";
+import { caption, groups } from "../src/graph/appearance.ts";
+import { project, tableRows } from "../src/graph/graph.ts";
+import { projectScene, statements } from "../src/graph/scene.ts";
 
 const row = {
   fields: {

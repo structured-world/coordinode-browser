@@ -11,10 +11,10 @@ Use Node.js 26, npm and the Protocol Buffers compiler (`protoc`).
 ```sh
 git submodule update --init contracts
 npm ci
-npm run dev -- --host 127.0.0.1
+npm run dev -- --hostname 127.0.0.1
 ```
 
-Open the URL printed by Vite. Enter the gRPC-Web base URL and namespace,
+Open the URL printed by Quasar CLI. Enter the gRPC-Web base URL and namespace,
 or supply the URL through `VITE_COORDINODE_URL` at build time. The generated
 protobuf-ts client uses binary gRPC-Web for Cypher and schema requests and
 sends `x-coordinode-namespace` on each call. The endpoint must allow the
@@ -87,20 +87,55 @@ a compatible field for review before saving. Relationship edits check the
 original values of the changed properties. Parallel edges require an identifying
 scalar key. After a lost response, query the data before repeating a write.
 
-## Use the Vue components
+## Install in another Quasar app
 
-Run `npm run generate` before importing from `src/index.ts`. Install Quasar
-and Pinia in the host, include Material Icons and share the host copies of
-Vue, Quasar and Pinia. Mount one `GraphBrowser` per Pinia instance in a
-container with a height. Remount when the database changes.
+Run `npm run pack:component` in this checkout. Install the resulting archive
+in the host with `npm install /path/to/coordinode-browser-0.0.0.tgz`.
+The archive includes ES modules, declarations, styles and both RPC clients.
+The host needs no contract checkout or protocol compiler. Keep Vue 3.5,
+Quasar 2.18.6 or newer in the 2.x series, and Pinia 3.0.4 or 4 in the host.
+Enable `material-icons` in Quasar's `extras` and initialize Pinia normally.
+
+For an embedded development database, render the panel alongside the
+router view. Serve the inspector RPCs on the same origin. Only enable
+this panel on test hosts with access to disposable data.
 
 ```vue
-<GraphBrowser
-  :key="database"
-  :source="database"
-  :workspace="database"
-  v-bind="connection"
-/>
+<script setup lang="ts">
+import { DevPanel } from "coordinode-browser";
+import "coordinode-browser/style.css";
+</script>
+
+<template>
+  <router-view />
+  <DevPanel host="Test database" />
+</template>
+```
+
+For a full page, mount one `GraphBrowser` per Pinia instance in a container
+with a height. Remount when the database changes.
+
+```vue
+<script setup lang="ts">
+import { computed } from "vue";
+import { GraphBrowser, server } from "coordinode-browser";
+import "coordinode-browser/style.css";
+
+const props = defineProps<{ endpoint: string; namespace: string }>();
+const connection = computed(() => server(props.endpoint, props.namespace));
+const database = computed(() => JSON.stringify([props.endpoint, props.namespace]));
+</script>
+
+<template>
+  <div style="height: 100dvh">
+    <GraphBrowser
+      :key="database"
+      :source="namespace"
+      :workspace="database"
+      v-bind="connection"
+    />
+  </div>
+</template>
 ```
 
 Both `server(url, namespace)` and `embedded()` provide the connection props
@@ -168,12 +203,33 @@ caption field is empty or matches the type property. Select another field
 to override it. The table, schema, Cypher and property editor retain the
 original data.
 
+## Development
+
+The Quasar CLI application starts at `src/App.vue`. Its router mounts
+`src/pages/BrowserPage.vue` inside the main layout. The page and the embedded
+entry use the same components, composables, graph model and Pinia store.
+The package exports come from `src/index.ts`.
+
+| Command | Output |
+| --- | --- |
+| `npm run generate` | protobuf-ts clients in `src/protos` and a descriptor set in `.generated` |
+| `npm run typecheck` | Generated clients, Quasar types and Vue type checks |
+| `npm run build` | Standalone SPA in `dist/spa` |
+| `npm run build:component` | Installable component directory in `dist/component` |
+| `npm run pack:component` | npm archive in `dist` |
+| `npm run build:panel` | Single script and stylesheet in `dist/panel` for the Rust bridge |
+
+Edit contracts at their source. Client generation uses the `contracts`
+submodule and `bridge/inspect.proto`. The app and component build commands
+run generation before type checking. Run `npm run generate` again after
+changing contracts during a dev session.
+
 ## Verify
 
 `npm run build` generates the RPC clients, checks types and bundles the app.
 Run `npm run check` for the unit tests. Install Chromium with
 `npx playwright install chromium` and serve the build with
-`npx vite preview --host 127.0.0.1 --port 28181`.
+`npm run preview` at `http://127.0.0.1:28181`.
 
 Use the local proxy above and a fresh test database with a `default`
 namespace. Seed it once using grpcurl.

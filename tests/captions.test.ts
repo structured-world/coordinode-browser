@@ -5,7 +5,7 @@ import {
   CaptionSpace,
   centered,
   placeCard,
-} from "../src/captions.ts";
+} from "../src/graph/captions.ts";
 
 // Skip distant unselected nodes before the label becomes too small to read.
 test("captions respect the screen size range regardless of depth", () => {

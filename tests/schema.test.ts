@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { preview, suggestions, withObserved } from "../src/schema.ts";
+import { preview, suggestions, withObserved } from "../src/cypher/schema.ts";
 
 const catalog = {
   labels: [
