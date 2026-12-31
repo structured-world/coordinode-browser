@@ -99,6 +99,10 @@ export function neighbors(
   );
 }
 
+function relationshipPattern(hop: Hop) {
+  return JSON.stringify([hop.source, hop.edgeType, hop.target]);
+}
+
 export function project(rows: Row[], previous: Item[] = []) {
   const graph = new Map(previous.map((item) => [item.id, item]));
   function node(
@@ -134,11 +138,17 @@ export function project(rows: Row[], previous: Item[] = []) {
           )
           .map(([key, v]) => [key.slice(name.length + 1), v]),
       );
-    const relationships: {
+    type Relationship = {
       hop: Hop;
       props: Record<string, string>;
       name: string;
-    }[] = [];
+    };
+    type Projection = {
+      variables: Relationship[];
+      firstHop?: Hop;
+      multipleIdentities: boolean;
+    };
+    const projections = new Map<string, Projection>();
     for (const [key, value] of Object.entries(fields)) {
       const name = key.slice(0, key.indexOf("."));
       const id = fields[name],
@@ -158,22 +168,19 @@ export function project(rows: Row[], previous: Item[] = []) {
         );
       }
       if (key === name + ".__type__" && source && target) {
-        relationships.push({
-          name,
-          hop: { source, target, edgeType: value },
-          props: properties(name),
-        });
+        const hop = { source, target, edgeType: value };
+        const rel = { name, hop, props: properties(name) };
+        const pattern = relationshipPattern(hop);
+        const group = projections.get(pattern);
+        if (group) group.variables.push(rel);
+        else
+          projections.set(pattern, {
+            variables: [rel],
+            multipleIdentities: false,
+          });
       }
     }
-    const hops = Object.values(paths).flatMap((path) => {
-      for (const id of path.nodes) node(id);
-      return path.rels;
-    });
-    const same = (a: Hop, b: Hop) =>
-      a.source === b.source &&
-      a.target === b.target &&
-      a.edgeType === b.edgeType;
-    function edge(h: Hop, rel?: (typeof relationships)[number]) {
+    function edge(h: Hop, rel?: Relationship) {
       node(h.source);
       node(h.target);
       const id = JSON.stringify([
@@ -208,12 +215,34 @@ export function project(rows: Row[], previous: Item[] = []) {
         },
       });
     }
-    for (const h of hops) {
-      const match = relationships.filter((r) => same(h, r.hop));
-      edge(h, match.length === 1 ? match[0] : undefined);
+    // Variables expose endpoints and type, but only paths carry the hop identity.
+    // Resolve the entire row before attaching fields, including to the first hop.
+    const matches = [];
+    for (const path of Object.values(paths)) {
+      for (const id of path.nodes) node(id);
+      for (const hop of path.rels) {
+        const group = projections.size
+          ? projections.get(relationshipPattern(hop))
+          : undefined;
+        if (group) {
+          if (!group.firstHop) group.firstHop = hop;
+          else if (group.firstHop.discriminator !== hop.discriminator)
+            group.multipleIdentities = true;
+        }
+        matches.push({ hop, group });
+      }
     }
-    for (const r of relationships)
-      if (!hops.some((h) => same(h, r.hop))) edge(r.hop, r);
+    for (const { hop, group } of matches) {
+      edge(
+        hop,
+        group && !group.multipleIdentities && group.variables.length === 1
+          ? group.variables[0]
+          : undefined,
+      );
+    }
+    for (const group of projections.values())
+      if (!group.firstHop)
+        for (const rel of group.variables) edge(rel.hop, rel);
   }
   return [...graph.values()];
 }
