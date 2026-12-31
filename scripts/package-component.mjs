@@ -1,9 +1,17 @@
 import { cpSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { relative, sep } from "node:path";
 import ts from "typescript";
-const { name, version, description, homepage, repository, dependencies } =
-  JSON.parse(readFileSync("package.json", "utf8"));
+const {
+  name,
+  version,
+  license,
+  description,
+  homepage,
+  repository,
+  dependencies,
+} = JSON.parse(readFileSync("package.json", "utf8"));
 const output = "dist/component";
+cpSync("LICENSE", output + "/LICENSE");
 
 // Keep the npm instructions focused on consuming the component.
 const guide = readFileSync("README.md", "utf8")
@@ -35,6 +43,7 @@ const declarations = program
 const manifest = {
   name,
   version,
+  license,
   description,
   homepage,
   repository,

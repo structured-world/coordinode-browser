@@ -14,11 +14,11 @@ jobs:
     name: Test and build browser and bridge
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           submodules: true
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -38,7 +38,7 @@ jobs:
       - name: Check published exports
         working-directory: ${{ runner.temp }}/consumer
         run: node --input-type=module < "$GITHUB_WORKSPACE/tests/component.mjs"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: actions/upload-artifact@v7
         with:
           name: component
           path: dist/structured-world-coordinode-browser-*.tgz

@@ -265,3 +265,9 @@ Run `npm run e2e` for the standalone tests. To exercise a running test panel
 separately, run `BROWSER_TEST_EMBEDDED=http://127.0.0.1:8080 npm run e2e -- --grep embedded`
 with its origin. These tests write data. Discard the test database afterwards.
 Use `npm run clean` to remove generated clients, builds and test output.
+
+## License
+
+CoordiNode Browser is licensed under [Apache-2.0](LICENSE).
+
+Contributions are accepted under the [Structured World Contributor License Agreement](https://sw.foundation/cla); see [CONTRIBUTING.md](CONTRIBUTING.md).
