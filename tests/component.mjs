@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { accessSync } from "node:fs";
+import { accessSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   DevPanel,
@@ -19,4 +19,16 @@ test("the component entry exposes both views, adapters and styles", () => {
       import.meta.resolve("@structured-world/coordinode-browser/style.css"),
     ),
   );
+});
+
+// The published manifest is assembled separately and must ship its license.
+test("the installed component includes the Apache 2.0 license", () => {
+  const entry = import.meta.resolve("@structured-world/coordinode-browser");
+  const manifest = JSON.parse(
+    readFileSync(new URL("package.json", entry), "utf8"),
+  );
+  assert.equal(manifest.license, "Apache-2.0");
+  const license = readFileSync(new URL("LICENSE", entry), "utf8");
+  assert.match(license, /Apache License\s+Version 2\.0, January 2004/);
+  assert.match(license, /END OF TERMS AND CONDITIONS/);
 });

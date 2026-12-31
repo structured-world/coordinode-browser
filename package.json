@@ -2,6 +2,7 @@
   "name": "@structured-world/coordinode-browser",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "productName": "CoordiNode Browser",
   "engines": {
     "node": "^22.12 || ^24 || >=26"
