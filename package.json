@@ -1,6 +1,6 @@
 {
-  "name": "coordinode-browser",
-  "version": "0.0.0",
+  "name": "@structured-world/coordinode-browser",
+  "version": "0.1.0",
   "private": true,
   "productName": "CoordiNode Browser",
   "engines": {

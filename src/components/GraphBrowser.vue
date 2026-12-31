@@ -8,7 +8,6 @@ import {
   exportFile,
 } from "quasar";
 import StyleBar from "./graph/StyleBar.vue";
-import { saveSvg } from "../utils/export";
 import { csv } from "../utils/csv";
 import {
   groups,
@@ -498,7 +497,7 @@ async function downloadSpatial(format: "png" | "svg") {
     store.error = String(e);
   }
 }
-function alternateExport() {
+async function alternateExport() {
   try {
     if (store.view === "graph" && dimension.value === "3D") {
       void downloadSpatial("svg");
@@ -506,7 +505,7 @@ function alternateExport() {
     }
     const result =
       store.view === "graph"
-        ? saveSvg(cy)
+        ? (await import("../utils/export")).saveSvg(cy)
         : exportFile(
             "rows.csv",
             csv(columns.value, shownRows.value),
