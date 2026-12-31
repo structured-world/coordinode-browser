@@ -91,21 +91,21 @@ scalar key. After a lost response, query the data before repeating a write.
 
 ## Install in another Quasar app
 
-Run `npm run pack:component` in this checkout. Install the resulting archive
-in the host with `npm install /path/to/coordinode-browser-0.0.0.tgz`.
-The archive includes ES modules, declarations, styles and both RPC clients.
+Run `npm install @structured-world/coordinode-browser` in the Quasar app.
+The package includes ES modules, declarations, styles and both RPC clients.
 The host needs no contract checkout or protocol compiler. Keep Vue 3.5,
 Quasar 2.18.6 or newer in the 2.x series, and Pinia 3.0.4 or 4 in the host.
 Enable `material-icons` in Quasar's `extras` and initialize Pinia normally.
 
 For an embedded development database, render the panel alongside the
-router view. Serve the inspector RPCs on the same origin. Only enable
-this panel on test hosts with access to disposable data.
+router view. Serve the inspector RPCs on the same origin. Use a dedicated
+loopback test host with a fresh disposable database. The inspector executes
+arbitrary Cypher, including writes, outside application access checks.
 
 ```vue
 <script setup lang="ts">
-import { DevPanel } from "coordinode-browser";
-import "coordinode-browser/style.css";
+import { DevPanel } from "@structured-world/coordinode-browser";
+import "@structured-world/coordinode-browser/style.css";
 </script>
 
 <template>
@@ -120,8 +120,8 @@ with a height. Remount when the database changes.
 ```vue
 <script setup lang="ts">
 import { computed } from "vue";
-import { GraphBrowser, server } from "coordinode-browser";
-import "coordinode-browser/style.css";
+import { GraphBrowser, server } from "@structured-world/coordinode-browser";
+import "@structured-world/coordinode-browser/style.css";
 
 const props = defineProps<{ endpoint: string; namespace: string }>();
 const connection = computed(() => server(props.endpoint, props.namespace));
@@ -150,10 +150,16 @@ button and takes a `host` label.
 
 ## Compile a development panel into a Rust host
 
-**Only enable this in an isolated loopback test host with a disposable database.**
+**Use a dedicated loopback test host that creates a fresh disposable database.**
 The inspector runs arbitrary Cypher directly against the open database, bypassing
-application rules. It relies on the host's access controls. Leave the feature
-out of production builds.
+application rules. Mount the service only in that test host. Hiding the UI does
+not disable the RPCs. Keep both out of production and shared database hosts.
+
+The bridge uses CoordiNode Embed 0.21.1. Its callback borrows the host's
+`Database`, so both must resolve the same crate version and source. Run
+`cargo tree --features graph-panel -i coordinode-embed` in the host to check.
+Hosts using 0.20 can use the [0.20 bridge](https://github.com/structured-world/coordinode-browser/tree/80ea3c8330e212fd22513de9a3412852bed8028e/bridge)
+from that repository revision.
 
 1. Check out the browser with its contracts and run `npm ci` and
    `npm run build:panel` before compiling Rust. The bridge embeds the resulting
@@ -186,8 +192,8 @@ let router = router.fallback_service(tower_http::services::ServeDir::new(ui));
 4. Build the host with `--features graph-panel`. Serve a Quasar SPA with
    Material Icons and an `index.html` containing a closing `</head>` tag.
    The helper injects the panel at `/` and `/index.html` and serves assets
-   under `/__graph/`. Inspector RPCs use the same origin. The bridge targets
-   CoordiNode Embed 0.20 and limits query results to 500 rows and 4 MiB.
+   under `/__graph/`. Inspector RPCs use the same origin. The bridge limits
+   query results to 500 rows and 4 MiB.
 
 ### Display application types
 
@@ -206,6 +212,15 @@ to override it. The table, schema, Cypher and property editor retain the
 original data.
 
 ## Development
+
+To try a local component build, run `npm run pack:component` here and
+install the resulting `.tgz` from `dist` in the host app with npm.
+
+CI builds the app and Rust bridge, runs the unit tests and checks the package
+exports after a clean install of the tarball. For a published, stable GitHub
+release, `publish.yml` runs the same checks and verifies that the release tag
+matches `v` followed by the package version. The `release` job environment
+uses npm trusted publishing with OIDC to publish that tarball with provenance.
 
 The Quasar CLI application starts at `src/App.vue`. Its router mounts
 `src/pages/BrowserPage.vue` inside the main layout. The page and the embedded

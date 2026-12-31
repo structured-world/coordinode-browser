@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     build: {
       outDir: panel ? "dist/panel" : "dist/component",
+      license: panel ? false : { fileName: "THIRD-PARTY-NOTICES.md" },
       lib: {
         entry: panel ? "src/entries/panel.ts" : "src/index.ts",
         formats: ["es"],
@@ -19,7 +20,16 @@ export default defineConfig(({ mode }) => {
       },
       rolldownOptions: panel
         ? { output: { codeSplitting: false } }
-        : { external: ["vue", "pinia", "quasar", /^@protobuf-ts\//] },
+        : {
+            external: [
+              "vue",
+              "pinia",
+              "quasar",
+              "cytoscape",
+              "cytoscape-svg",
+              /^@protobuf-ts\//,
+            ],
+          },
     },
   };
 });

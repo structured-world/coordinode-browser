@@ -1,10 +1,19 @@
 import { cpSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { relative, sep } from "node:path";
 import ts from "typescript";
-const { name, version, description, repository, dependencies } = JSON.parse(
-  readFileSync("package.json", "utf8"),
-);
+const { name, version, description, homepage, repository, dependencies } =
+  JSON.parse(readFileSync("package.json", "utf8"));
 const output = "dist/component";
+
+// Keep the npm instructions focused on consuming the component.
+const guide = readFileSync("README.md", "utf8")
+  .split(/^## /m)
+  .find((section) => section.startsWith("Install in another Quasar app\n"));
+if (!guide) throw new Error("Missing component installation guide");
+writeFileSync(
+  output + "/README.md",
+  `# CoordiNode Browser\n\n${description}.\n\n## ${guide.trimEnd()}\n\n[Full documentation and screenshots](${homepage})\n`,
+);
 
 // The generated clients already have declarations, so vue-tsc does not emit them.
 cpSync("src/protos", output + "/types/protos", {
@@ -27,11 +36,12 @@ const manifest = {
   name,
   version,
   description,
+  homepage,
   repository,
   type: "module",
   main: "./index.js",
   types: "./types/index.d.ts",
-  files: ["*.js", "*.css", ...declarations],
+  files: ["*.js", "*.css", "THIRD-PARTY-NOTICES.md", ...declarations],
   exports: {
     ".": { types: "./types/index.d.ts", import: "./index.js" },
     "./style.css": "./index.css",
@@ -43,8 +53,11 @@ const manifest = {
     pinia: "^3.0.4 || ^4.0.0",
   },
   dependencies: Object.fromEntries(
-    Object.entries(dependencies).filter(([dep]) =>
-      dep.startsWith("@protobuf-ts/"),
+    Object.entries(dependencies).filter(
+      ([dep]) =>
+        dep.startsWith("@protobuf-ts/") ||
+        dep === "cytoscape" ||
+        dep === "cytoscape-svg",
     ),
   ),
 };

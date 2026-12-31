@@ -9,8 +9,8 @@ panel = ["dep:axum", "tokio/fs"]
 
 [dependencies]
 axum = { version = "0.8", default-features = false, optional = true }
-coordinode-core = "0.20"
-coordinode-embed = "0.20"
+coordinode-core = "0.21.1"
+coordinode-embed = "0.21.1"
 prost = "0.14"
 tonic = "0.14"
 tonic-prost = "0.14"
