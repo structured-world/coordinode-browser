@@ -4,6 +4,8 @@ Explore a CoordiNode graph, build Cypher queries and edit records in a Vue 3,
 Quasar and Pinia workspace. Run the standalone app against a gRPC-Web endpoint
 or compile the inspector into a local development host.
 
+![Cypher results in 3D with six nodes, seven relationships, the Schema Explorer and properties of the selected Search API service](docs/graph-browser.png)
+
 ## Start the browser
 
 Use Node.js 26, npm and the Protocol Buffers compiler (`protoc`).
