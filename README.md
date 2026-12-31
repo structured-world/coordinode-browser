@@ -216,12 +216,6 @@ original data.
 To try a local component build, run `npm run pack:component` here and
 install the resulting `.tgz` from `dist` in the host app with npm.
 
-CI builds the app and Rust bridge, runs the unit tests and checks the package
-exports after a clean install of the tarball. For a published, stable GitHub
-release, `publish.yml` runs the same checks and verifies that the release tag
-matches `v` followed by the package version. The `release` job environment
-uses npm trusted publishing with OIDC to publish that tarball with provenance.
-
 The Quasar CLI application starts at `src/App.vue`. Its router mounts
 `src/pages/BrowserPage.vue` inside the main layout. The page and the embedded
 entry use the same components, composables, graph model and Pinia store.
@@ -240,6 +234,31 @@ Edit contracts at their source. Client generation uses the `contracts`
 submodule and `bridge/inspect.proto`. The app and component build commands
 run generation before type checking. Run `npm run generate` again after
 changing contracts during a dev session.
+
+## Releases
+
+On pushes to `main`, [Release Please](https://github.com/googleapis/release-please)
+collects changes in a single PR titled `chore: release vX.Y.Z`. It updates
+the changelog, package version, lockfile and release manifest. Use Conventional
+Commits in the PR title and body, which become the squash commit on `main`.
+The same rules apply before 1.0.
+
+| Change | Version bump |
+| --- | --- |
+| `fix`, `perf`, `refactor`, `revert` | Patch |
+| `feat` | Minor |
+| `!` after the type or scope, or a `BREAKING CHANGE:` footer | Major |
+
+Routine CI, documentation, build, style, test and maintenance changes
+alone do not trigger a release. The largest applicable bump wins.
+
+Merge the release PR to create the GitHub release and its `vX.Y.Z` tag.
+Only when Release Please creates a release does `publish.yml` run CI on
+the tagged commit for publication. CI tests the browser, builds the app,
+panel and Rust bridge, and checks the package exports after a clean install.
+The publish job verifies the package name and version against the tag and
+publishes that same tarball with provenance through npm trusted publishing
+(OIDC, GitHub environment `release`).
 
 ## Verify
 
