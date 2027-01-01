@@ -59,9 +59,16 @@ function load(key: string) {
       query: props.query,
       parameters: JSON.parse(data),
     });
-    bind(parameters, props.query);
-    const values = new Map(parameters.map((p) => [p.key, p]));
-    params.value = params.value.map((p) => values.get(p.key)!);
+    // A saved set may supply only part of this query. Validate before
+    // changing the form so an invalid value leaves every field intact.
+    const values = new Map<string, Parameter>();
+    for (const p of parameters) {
+      if (values.has(p.key)) throw Error("Duplicate parameter $" + p.key);
+      values.set(p.key, p);
+    }
+    const merged = params.value.map((p) => values.get(p.key) ?? p);
+    bind(merged, props.query);
+    params.value = merged;
     name.value = key;
   });
 }

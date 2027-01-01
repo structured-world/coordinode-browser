@@ -255,6 +255,41 @@ test("load typed values without submitting or crossing workspaces", async ({
   );
 });
 
+// Loading a partial set keeps values and types already entered for the other fields.
+test("merge saved parameters with the current form before validating", async ({ page }) => {
+  await connectCatalog(page);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const code = page.getByLabel("Cypher", { exact: true });
+  await code.fill("RETURN $a");
+  await code.press("Control+Enter");
+  await page.getByLabel("$a", { exact: true }).fill("saved");
+  await page.getByText("Saved parameter sets").click();
+  await page.getByLabel("Parameter set name").fill("Partial");
+  await click("Save as set");
+  await click("Close tools");
+  await code.fill("RETURN $b, $a");
+  await code.press("Control+Enter");
+  const a = page.getByLabel("$a", { exact: true });
+  const b = page.getByLabel("$b", { exact: true });
+  await a.fill("local");
+  await page.getByLabel("b type", { exact: true }).selectOption("Integer");
+  await b.fill("invalid");
+  await page.getByText("Saved parameter sets").click();
+  await click("Load values");
+  await expect(page.locator(".cn-lab [role=alert]")).toBeVisible();
+  await expect(a).toHaveValue("local");
+  await expect(b).toHaveValue("invalid");
+  await b.fill("42");
+  await click("Load values");
+  await expect(a).toHaveValue("saved");
+  await expect(b).toHaveValue("42");
+  await expect(page.getByLabel("b type", { exact: true })).toHaveValue("Integer");
+  await expect(page.locator(".cn-lab [role=alert]")).toHaveCount(0);
+  await click("Apply");
+  await expect(code).toHaveText("RETURN $b, $a");
+});
+
 // Similar session identifiers must not leak other transactions into the drill-down.
 test("inspect a single session and keep management read only", async ({
   page,
