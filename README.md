@@ -1,12 +1,14 @@
-# CoordiNode Browser
+# CoordiNode Studio
+
+**The Development Environment for Graph-Native AI Systems**
 
 Explore a CoordiNode graph, build Cypher queries and edit records in a Vue 3,
 Quasar and Pinia workspace. Run the standalone app against a gRPC-Web endpoint
 or compile the inspector into a local development host.
 
-![Cypher results in 3D with six nodes, seven relationships, the Schema Explorer and properties of the selected Search API service](docs/graph-browser.png)
+![CoordiNode Studio showing the Search API service, its dependencies in 3D, the schema and the selected node's properties](docs/studio.png)
 
-## Start the browser
+## Start Studio
 
 Use Node.js 26, npm and the Protocol Buffers compiler (`protoc`).
 
@@ -148,7 +150,13 @@ management RPCs. Keep the same endpoint, namespace and account for recovery.
 
 ## Install in another Quasar app
 
-Run `npm install @structured-world/coordinode-browser` in the Quasar app.
+Run `npm install @structured-world/coordinode-studio` in the Quasar app.
+
+Upgrading from `@structured-world/coordinode-browser`? Replace the old
+dependency and switch both the component and stylesheet imports below.
+Keep the same workspace identifier and origin to retain local data.
+The `GraphBrowser` and `DevPanel` exports are unchanged.
+
 The package includes ES modules, declarations, styles and both RPC clients.
 The host needs no contract checkout or protocol compiler. Keep Vue 3.5,
 Quasar 2.18.6 or newer in the 2.x series, and Pinia 3.0.4 or 4 in the host.
@@ -161,8 +169,8 @@ arbitrary Cypher, including writes, outside application access checks.
 
 ```vue
 <script setup lang="ts">
-import { DevPanel } from "@structured-world/coordinode-browser";
-import "@structured-world/coordinode-browser/style.css";
+import { DevPanel } from "@structured-world/coordinode-studio";
+import "@structured-world/coordinode-studio/style.css";
 </script>
 
 <template>
@@ -180,8 +188,8 @@ compilation (`'wasm-unsafe-eval'` in `script-src` for a restrictive CSP).
 ```vue
 <script setup lang="ts">
 import { computed } from "vue";
-import { GraphBrowser, server } from "@structured-world/coordinode-browser";
-import "@structured-world/coordinode-browser/style.css";
+import { GraphBrowser, server } from "@structured-world/coordinode-studio";
+import "@structured-world/coordinode-studio/style.css";
 
 const props = defineProps<{ endpoint: string; namespace: string }>();
 const connection = computed(() => server(props.endpoint, props.namespace));
@@ -242,10 +250,10 @@ disposable database even when editing controls are hidden.
 The bridge uses CoordiNode Embed 0.21.1. Its callback borrows the host's
 `Database`, so both must resolve the same crate version and source. Run
 `cargo tree --features graph-panel -i coordinode-embed` in the host to check.
-Hosts using 0.20 can use the [0.20 bridge](https://github.com/structured-world/coordinode-browser/tree/80ea3c8330e212fd22513de9a3412852bed8028e/bridge)
+Hosts using 0.20 can use the [0.20 bridge](https://github.com/structured-world/coordinode-studio/tree/80ea3c8330e212fd22513de9a3412852bed8028e/bridge)
 from that repository revision.
 
-1. Check out the browser with its contracts and run `npm ci` and
+1. Check out Studio with its contracts and run `npm ci` and
    `npm run build:panel` before compiling Rust. The bridge embeds the resulting
    CSS and JavaScript. Rebuild the panel and the host after UI changes.
 2. Add the optional dependency to the host crate, adjusting its path.
@@ -256,7 +264,7 @@ from that repository revision.
 graph-panel = ["dep:graph-inspector"]
 
 [dependencies]
-graph-inspector = { path = "../coordinode-browser/bridge", optional = true, features = ["panel"] }
+graph-inspector = { path = "../coordinode-studio/bridge", optional = true, features = ["panel"] }
 ```
 
 3. Register the service on the test web router. The store callback must
@@ -378,6 +386,6 @@ select node count and outgoing edges per node.
 
 ## License
 
-CoordiNode Browser is licensed under [Apache-2.0](LICENSE).
+CoordiNode Studio is licensed under [Apache-2.0](LICENSE).
 
 Contributions are accepted under the [Structured World Contributor License Agreement](https://sw.foundation/cla); see [CONTRIBUTING.md](CONTRIBUTING.md).
