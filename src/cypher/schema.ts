@@ -1,12 +1,60 @@
-import { identifier as quote, type Item } from "../graph/graph";
+import { identifier as quote, type Item, type Row } from "../graph/graph";
+import type { Scalar } from "../graph/properties";
 type Entry = {
   name: string;
   properties: string[];
+  types?: Record<string, string>;
+  revision?: string;
   count?: bigint | undefined;
   discriminator?: string | undefined;
 };
 export type Schema = { labels: Entry[]; relationships: Entry[] };
 export type LoadSchema = (signal: AbortSignal) => Promise<Schema>;
+const scalarNames: Partial<Record<string, Scalar>> = {
+  STRING: "String",
+  INT: "Integer",
+  INT64: "Integer",
+  BOOL: "Boolean",
+  FLOAT: "Float",
+  FLOAT64: "Float",
+  TIMESTAMP: "Timestamp (µs)",
+};
+export function scalarType(type: string | undefined) {
+  if (type && Object.hasOwn(scalarNames, type)) return scalarNames[type];
+}
+
+// Missing properties can be legitimate on schemaless records. Only flag contradictory types.
+export function conflicts(schema: Schema, rows: Row[]) {
+  const labels = new Map(schema.labels.map((e) => [e.name, e]));
+  const edges = new Map(schema.relationships.map((e) => [e.name, e]));
+  const seen = new Map<string, Set<Scalar>>();
+  for (const { fields, types } of rows) {
+    if (!types) continue;
+    for (const [key, value] of Object.entries(types)) {
+      const dot = key.indexOf(".");
+      if (dot < 0) continue;
+      const variable = key.slice(0, dot),
+        property = key.slice(dot + 1);
+      if (property.startsWith("__")) continue;
+      const node = fields[variable + ".__label__"];
+      const name = node ?? fields[variable + ".__type__"];
+      if (!name) continue;
+      const entry = (node ? labels : edges).get(name);
+      const field = (node ? "Node " : "Edge ") + name + "." + property;
+      let kinds = seen.get(field);
+      if (!kinds) {
+        kinds = new Set();
+        const declared = scalarType(entry?.types?.[property]);
+        if (declared) kinds.add(declared);
+        seen.set(field, kinds);
+      }
+      kinds.add(value);
+    }
+  }
+  return [...seen]
+    .filter(([, kinds]) => kinds.size > 1)
+    .map(([field, kinds]) => field + " · " + [...kinds].join(" / "));
+}
 
 export function withObserved(schema: Schema, items: Item[]): Schema {
   function collect(entries: Entry[], edge: boolean) {

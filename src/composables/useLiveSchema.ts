@@ -1,15 +1,13 @@
-import { computed, ref, watch } from "vue";
-import { withObserved, type LoadSchema, type Schema } from "../cypher/schema";
-import type { Execute, Item } from "../graph/graph";
+import { ref, watch } from "vue";
+import type { LoadSchema, Schema } from "../cypher/schema";
+import type { Execute } from "../graph/graph";
 
 export function useLiveSchema(
-  connection: { schema: LoadSchema | undefined; execute: Execute },
-  items: () => Item[],
+  connection: { schema?: LoadSchema | undefined; execute: Execute },
 ) {
   const catalog = ref<Schema>({ labels: [], relationships: [] });
   const schemaError = ref("");
   const loading = ref(false);
-  const live = computed(() => withObserved(catalog.value, items()));
   let request: AbortController | undefined;
   async function refresh() {
     if (!connection.schema) return;
@@ -57,5 +55,5 @@ export function useLiveSchema(
     },
     { immediate: true },
   );
-  return { live, refresh, loading, schemaError };
+  return { catalog, refresh, loading, schemaError };
 }

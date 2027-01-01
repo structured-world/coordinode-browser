@@ -97,32 +97,7 @@
   max-height: 180px;
   overflow: auto;
 }
-.facts input {
-  width: min(380px, 65%);
-  margin: 14px;
-  padding: 8px;
-  border: var(--line);
-  border-radius: 7px;
-}
-.facts button:not(.q-btn) {
-  color: #007569;
-  font-weight: 600;
-}
-.cn-table td button.cell-link:not(.q-btn) {
-  color: #007569;
-  text-decoration: underline;
-}
-.cn-table tr:hover td {
-  background: #f3faf9;
-}
-.cn-table th button:not(.q-btn) {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-  font-weight: 650;
-}
-.cn-browser button:focus-visible {
+.cn-browser :deep(button:focus-visible) {
   outline: 2px solid #00998a;
   outline-offset: -2px;
 }
@@ -149,13 +124,6 @@
   color: #007569;
   text-decoration: none;
   font-weight: 600;
-}
-.cn-query .utilities .q-btn {
-  background: none;
-  color: #405967;
-}
-.cn-query .utilities [aria-pressed="true"] {
-  color: #ab6900;
 }
 @media (max-width: 1050px) {
   .graph-actions {
@@ -215,14 +183,8 @@ header span {
   padding-block: 14px;
   border-bottom: var(--line);
 }
-.cn-query > div {
-  display: grid;
-  text-align: left;
-}
-.cn-query .q-btn {
-  background: #007569;
-  color: white;
-}
+.cn-query :deep(button:not(.q-btn)),
+.cn-table :deep(button:not(.q-btn)),
 button:not(.q-btn) {
   cursor: pointer;
   border: none;
@@ -232,6 +194,8 @@ button:not(.q-btn) {
   padding: 5px;
   text-align: left;
 }
+.cn-query :deep(button:not(.q-btn):hover),
+.cn-table :deep(button:not(.q-btn):hover),
 button:not(.q-btn):hover {
   background: #ecf5f4;
 }
@@ -265,25 +229,8 @@ button:not(.q-btn):hover {
 .export:hover {
   text-decoration: underline;
 }
-.cn-query button:not(.q-btn) {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 13px;
-  font-weight: 550;
-}
-.cn-query button:disabled {
-  opacity: 0.55;
-}
-.cn-query button i,
 .export i {
   font-size: 17px;
-}
-.actions {
-  gap: 4px;
-}
-.actions .q-btn {
-  border-radius: 7px;
 }
 .cn-stage {
   display: flex;
@@ -405,25 +352,6 @@ h2 {
   overflow: auto;
   max-height: 120px;
 }
-table {
-  border-collapse: collapse;
-  width: 100%;
-  text-align: left;
-  font: 13px monospace;
-}
-td,
-th {
-  padding: 12px;
-  border: var(--line);
-  min-width: 100px;
-  max-width: 380px;
-  overflow-wrap: anywhere;
-}
-th {
-  position: sticky;
-  top: 0;
-  background: #edf3f4;
-}
 @media (max-width: 700px) {
   .cn-work > .cn-stage {
     min-height: 380px;
@@ -498,10 +426,6 @@ th {
   }
   .cn-query {
     flex-wrap: wrap;
-  }
-  .cn-query > .presets {
-    display: flex;
-    width: 100%;
   }
   .cn-tabs {
     font-size: 11px;

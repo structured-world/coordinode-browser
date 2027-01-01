@@ -12,6 +12,29 @@ const {
 } = JSON.parse(readFileSync("package.json", "utf8"));
 const output = "dist/component";
 cpSync("LICENSE", output + "/LICENSE");
+// Vite collects notices for the main bundle separately from the language worker.
+const notices = output + "/THIRD-PARTY-NOTICES.md";
+const workerLicenses = [
+  "@neo4j-cypher/language-support/LICENSE.md",
+  "antlr4ng/LICENSE.txt",
+  "antlr4-c3/License.txt",
+  "fastest-levenshtein/LICENSE.md",
+  "vscode-languageserver-types/License.txt",
+  "vscode-languageserver-types/thirdpartynotices.txt",
+];
+writeFileSync(
+  notices,
+  readFileSync(notices, "utf8") +
+    workerLicenses
+      .map(
+        (file) =>
+          "\n\n## " +
+          file +
+          "\n\n" +
+          readFileSync("node_modules/" + file, "utf8"),
+      )
+      .join(""),
+);
 
 // Keep the npm instructions focused on consuming the component.
 const guide = readFileSync("README.md", "utf8")

@@ -37,6 +37,52 @@ MATCH p = (a)-[r]->(b) RETURN p, a, r, b LIMIT 50
 Return the path for direction and parallel edge identity and the variables
 for their properties. A scalar result opens the table.
 
+## Work with queries
+
+- Each tab has its own draft, parameters, graph, table and plan. Double-click
+  the tab name to rename it. Use **Parameters** to bind a string, int64,
+  float, boolean, timestamp in microseconds or a vector such as `[0.2,0.8]`.
+  Running a statement with missing values opens the form first.
+- **Format** (Shift+Alt+F), semantic checks and explicit completion use
+  a lazily loaded Cypher language worker. Hover a variable or press F12
+  to inspect its definition. Diagnostics are advisory. CoordiNode accepts
+  extensions outside the language service's dialect.
+- **Library** saves a named query and its parameters, or all tabs. Opening
+  a collection restores drafts without executing them. Import and export
+  JSON for sharing. Both exported files and local storage contain literal
+  values in clear text. Keep credentials and sensitive data out of them.
+- **Results** compares two snapshots as typed rows, accounting for duplicates.
+  Open one in a new tab without running it again. The history is in memory,
+  up to 20 runs with a 2,500-row budget for earlier runs. **Raw** shows the
+  browser's projected rows and statement statistics.
+- **Find** searches the database by ID or exact property value, displays
+  value frequencies and pages through nodes in ascending ID order, 50 at
+  a time. Each page is a new read. Local phrases such as `Count Project`,
+  `Find Project where name is Atlas` and `Show Person connected to Project`
+  create editable queries from schema names.
+
+## Database tools
+
+- **Schema** compares declared fields and revisions to a locally saved
+  baseline, flags contradictory scalar types in the current result and
+  draws the 200 most frequent directed label combinations. Computing
+  these counts can scan the graph.
+- **Manage** prepares index, constraint, type and role statements for
+  review. Press **Run** to submit one. The inspector reads the embedded
+  catalog. The server lists constraints, builds, checks and copies and
+  supports checking, rebuilding and cancelling index jobs. An index's
+  definition state alone does not establish serving readiness.
+- **Monitor** reads storage counts, relationship totals, sessions,
+  transactions and query advice. The embedded host reports approximate disk
+  usage and sampled fan-out. The server adapter also requests cluster and
+  health status. Results depend on the services and permissions available.
+- **Retrieval** compares a vector query and a graph or text filtered query.
+  Open either result and highlight a source row to see its nodes and paths.
+  Server rankings use independent vector, hybrid and text calls. A hybrid
+  search traverses from a start node. The server returns a separate text
+  score. Rank bars show position, and index health appears when provided.
+  The viewer cannot infer internal HNSW candidates or rank fusion weights.
+
 ## Explore the data
 
 - **Schema Explorer** lists labels, relationship types and their fields.
@@ -89,6 +135,15 @@ a compatible field for review before saving. Relationship edits check the
 original values of the changed properties. Parallel edges require an identifying
 scalar key. After a lost response, query the data before repeating a write.
 
+With **Track writes** enabled, the server adapter attaches an operation
+reference to recognized Cypher writes. This requires OperationService,
+Web Locks and local storage. **Database / Operations** checks an outstanding
+reference after a lost response. An unknown operation can still commit.
+**Exclude if undecided** requests a final decision from the server. A retired
+reference has no recoverable outcome. The browser never resubmits the write
+automatically. Classification is advisory and does not cover separate
+management RPCs. Keep the same endpoint, namespace and account for recovery.
+
 ## Install in another Quasar app
 
 Run `npm install @structured-world/coordinode-browser` in the Quasar app.
@@ -114,8 +169,10 @@ import "@structured-world/coordinode-browser/style.css";
 </template>
 ```
 
-For a full page, mount one `GraphBrowser` per Pinia instance in a container
-with a height. Remount when the database changes.
+For a full page, mount `GraphBrowser` in a container with a height. Multiple
+instances can share Pinia. Remount on changes of endpoint, namespace or user,
+and scope the workspace key to all three. Serve the emitted language worker
+as JavaScript alongside the bundle and allow same-origin workers in your CSP.
 
 ```vue
 <script setup lang="ts">
@@ -146,7 +203,23 @@ Both `server(url, namespace)` and `embedded()` provide the connection props
 Derive the commit flag from the engine's commit timestamp. The other three
 callbacks are optional. Use a distinct workspace key per database.
 `DevPanel` wraps the embedded connection in a dialog with an **Inspect graph**
-button and takes a `host` label.
+button and takes a `host` label. The optional `tools` prop supplies database
+reports and retrieval. A host may set `tools.suggestCypher(question, schema,
+signal)` to return a draft from its own assistant. Only explicit requests use
+this hook. The component includes no hosted AI service.
+
+Pass `read-only` to either component to hide editing actions and block
+recognized writes. Enforce access on the server or embedded host. The UI
+cannot authorize a query. Use `server(url, namespace, options)` with
+`apiKey: () => currentKey` for direct HTTPS access or `token: () => accessToken`
+for a host-managed bearer gateway. The host owns sign-in, renewal and
+revocation. For tracked writes set `trackWrites: true` and a stable non-secret
+`account`. Credentials are read for requests and redirects are rejected.
+
+Use the `audit` option, `embedded(audit)` or the panel's `audit` prop to
+observe RPC method, outcome, duration, time and statement category. Activity
+keeps 100 entries per connection in memory. An authoritative audit trail
+requires server-side recording. Restrict allowed origins on the server.
 
 ## Compile a development panel into a Rust host
 
@@ -154,6 +227,10 @@ button and takes a `host` label.
 The inspector runs arbitrary Cypher directly against the open database, bypassing
 application rules. Mount the service only in that test host. Hiding the UI does
 not disable the RPCs. Keep both out of production and shared database hosts.
+To enforce read-only access use `graph_inspector::service_with_access(run,
+graph_inspector::AccessMode::ReadOnly, None)`. It rejects patch requests,
+writes and statements the engine cannot classify as reads. The inspector
+rejects browser requests marked as originating at another site or origin.
 
 The bridge uses CoordiNode Embed 0.21.1. Its callback borrows the host's
 `Database`, so both must resolve the same crate version and source. Run
@@ -228,7 +305,7 @@ The package exports come from `src/index.ts`.
 | `npm run build` | Standalone SPA in `dist/spa` |
 | `npm run build:component` | Installable component directory in `dist/component` |
 | `npm run pack:component` | npm archive in `dist` |
-| `npm run build:panel` | Single script and stylesheet in `dist/panel` for the Rust bridge |
+| `npm run build:panel` | Panel script, language worker and stylesheet in `dist/panel` for the Rust bridge |
 
 Edit contracts at their source. Client generation uses the `contracts`
 submodule and `bridge/inspect.proto`. The app and component build commands
@@ -284,6 +361,12 @@ Run `npm run e2e` for the standalone tests. To exercise a running test panel
 separately, run `BROWSER_TEST_EMBEDDED=http://127.0.0.1:8080 npm run e2e -- --grep embedded`
 with its origin. These tests write data. Discard the test database afterwards.
 Use `npm run clean` to remove generated clients, builds and test output.
+
+Run `npm run e2e:workbench` with `BROWSER_TEST_EMBEDDED` pointing to a
+disposable writable panel to test paging, schema direction, DDL, snapshots
+and source tracing. For a CPU-only grouping benchmark run
+`node --import tsx scripts/benchmark-scene.mjs 100000 4`. The arguments
+select node count and outgoing edges per node.
 
 ## License
 

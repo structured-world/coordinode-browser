@@ -3,9 +3,14 @@ import { QBtn, QDialog, QCard } from "quasar";
 import { ref } from "vue";
 import GraphBrowser from "./GraphBrowser.vue";
 import { embedded } from "../services/embedded";
-defineProps<{ host: string }>();
+import type { Audit } from "../services/activity";
+const props = defineProps<{
+  host: string;
+  readOnly?: boolean;
+  audit?: Audit;
+}>();
 const open = ref(false);
-const connection = embedded();
+const connection = embedded(props.audit);
 </script>
 <template>
   <q-btn
@@ -26,7 +31,13 @@ const connection = embedded();
   <q-dialog v-model="open" maximized>
     <q-card
       ><GraphBrowser
-        :source="host + ' · embedded · test edits bypass app rules'"
+        :source="
+          host +
+          (readOnly
+            ? ' · embedded'
+            : ' · embedded · test edits bypass app rules')
+        "
+        :read-only="!!readOnly"
         :workspace="host"
         v-bind="connection"
         ><q-btn

@@ -7,7 +7,14 @@ export default defineConfig(({ mode }) => {
   const panel = mode === "panel";
   const name = panel ? "panel" : "index";
   return {
+    base: "./",
     plugins: [vue()],
+    worker: {
+      format: "es",
+      rolldownOptions: {
+        output: { entryFileNames: "language.js", codeSplitting: false },
+      },
+    },
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     build: {
       outDir: panel ? "dist/panel" : "dist/component",

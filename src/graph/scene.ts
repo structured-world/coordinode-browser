@@ -98,7 +98,7 @@ export type Arc = { source: string; target: string; edges: Item[] };
 // The spatial index uses screen pixels, independent of graph units and device pixel ratio.
 // Each seed stays fixed during a pass to prevent chaining an entire row into one group.
 export function aggregate(points: Point[], edges: Item[], radius: number) {
-  const cells = new Map<string, Group[]>();
+  const cells = new Map<number, Map<number, Group[]>>();
   const owners = new Map<string, Group>();
   const groups: Group[] = [];
   for (const p of points) {
@@ -108,9 +108,11 @@ export function aggregate(points: Point[], edges: Item[], radius: number) {
     const y = eligible ? Math.floor(p.y / radius) : 0;
     if (eligible) {
       let best = radius * radius;
-      for (let dx = -1; dx <= 1; dx++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const column = cells.get(x + dx);
+        if (!column) continue;
         for (let dy = -1; dy <= 1; dy++) {
-          const bucket = cells.get(x + dx + ":" + (y + dy));
+          const bucket = column.get(y + dy);
           if (!bucket) continue;
           for (const candidate of bucket) {
             const seed = candidate.members[0]!;
@@ -121,6 +123,7 @@ export function aggregate(points: Point[], edges: Item[], radius: number) {
             }
           }
         }
+      }
     }
     if (!group) {
       group = {
@@ -134,10 +137,11 @@ export function aggregate(points: Point[], edges: Item[], radius: number) {
       };
       groups.push(group);
       if (eligible) {
-        const key = x + ":" + y;
-        const bucket = cells.get(key);
+        let column = cells.get(x);
+        if (!column) cells.set(x, (column = new Map()));
+        const bucket = column.get(y);
         if (bucket) bucket.push(group);
-        else cells.set(key, [group]);
+        else column.set(y, [group]);
       }
     }
     owners.set(p.id, group);
@@ -156,7 +160,7 @@ export function aggregate(points: Point[], edges: Item[], radius: number) {
       g.z /= size;
     }
   }
-  const bundles = new Map<string, Arc>();
+  const bundles = new Map<Group, Map<Group, Arc>>();
   const arcs: Arc[] = [];
   for (const e of edges) {
     if (!e.source) continue;
@@ -167,12 +171,13 @@ export function aggregate(points: Point[], edges: Item[], radius: number) {
       arcs.push({ source: a.id, target: b.id, edges: [e] });
     } else if (a === b) a.internal++;
     else {
-      const key = a.id + ">" + b.id;
-      const arc = bundles.get(key);
+      let outgoing = bundles.get(a);
+      if (!outgoing) bundles.set(a, (outgoing = new Map()));
+      const arc = outgoing.get(b);
       if (arc) arc.edges.push(e);
       else {
         const bundle = { source: a.id, target: b.id, edges: [e] };
-        bundles.set(key, bundle);
+        outgoing.set(b, bundle);
         arcs.push(bundle);
       }
     }

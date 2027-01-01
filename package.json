@@ -20,6 +20,7 @@
     "pack:component": "npm run build:component && npm pack ./dist/component --pack-destination dist",
     "check": "npm run generate && node --import tsx --test tests/*.test.ts",
     "e2e": "playwright test tests/live.spec.ts tests/explore.spec.ts --workers=1",
+    "e2e:workbench": "playwright test tests/workbench.spec.ts --workers=1",
     "clean": "node scripts/clean.mjs"
   },
   "repository": {
@@ -36,8 +37,10 @@
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
     "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
+    "@neo4j-cypher/language-support": "^2.0.0-next.40",
     "@protobuf-ts/grpcweb-transport": "^2.11.1",
     "@protobuf-ts/runtime": "^2.11.1",
     "@protobuf-ts/runtime-rpc": "^2.11.1",

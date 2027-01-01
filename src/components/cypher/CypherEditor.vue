@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
-import { EditorView, keymap, lineNumbers } from "@codemirror/view";
+import {
+  EditorView,
+  hoverTooltip,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view";
+import { linter, lintGutter } from "@codemirror/lint";
+import { inject } from "vue";
+import { languageKey } from "../../cypher/language";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import {
   StreamLanguage,
@@ -19,7 +27,58 @@ import {
 import { suggestions, type Schema } from "../../cypher/schema";
 const props = defineProps<{ schema: Schema }>();
 const query = defineModel<string>({ required: true });
-const emit = defineEmits<{ run: [] }>();
+const emit = defineEmits<{ run: []; error: [message: string] }>();
+const service = inject(languageKey)!;
+let symbols: {
+  variable: string;
+  definitionPosition: number;
+  types: string[];
+  references: number[];
+}[] = [];
+let checked = "";
+function symbolAt(pos: number, table: typeof symbols) {
+  return table.find((s) =>
+    s.references.some((p) => p <= pos && pos <= p + s.variable.length),
+  );
+}
+async function jumpToDefinition(v: EditorView) {
+  const { doc, selection } = v.state;
+  const text = doc.toString();
+  try {
+    const table =
+      checked === text
+        ? symbols
+        : (await service.run("check", text, props.schema)).symbols;
+    if (
+      !table ||
+      !v.hasFocus ||
+      doc !== v.state.doc ||
+      !selection.eq(v.state.selection)
+    )
+      return;
+    const s = symbolAt(selection.main.head, table);
+    if (!s) return;
+    v.dispatch({
+      selection: {
+        anchor: s.definitionPosition,
+        head: s.definitionPosition + s.variable.length,
+      },
+      scrollIntoView: true,
+    });
+  } catch (error) {
+    emit("error", String(error));
+  }
+}
+async function format() {
+  const text = query.value;
+  try {
+    const { formatted } = await service.run("format", text, props.schema);
+    if (formatted && query.value === text) query.value = formatted;
+  } catch (e) {
+    emit("error", String(e));
+  }
+}
+defineExpose({ format });
 const root = ref<HTMLElement>();
 let view: EditorView;
 function run() {
@@ -36,12 +95,59 @@ onMounted(() => {
         spellcheck: "false",
       }),
       lineNumbers(),
+      lintGutter(),
+      linter(
+        async (v) => {
+          const text = v.state.doc.toString();
+          if (!text.trim() || !v.hasFocus) return [];
+          try {
+            const result = await service.run("check", text, props.schema);
+            if (v.state.doc.toString() !== text) return [];
+            symbols = result.symbols ?? [];
+            checked = text;
+            return (result.diagnostics ?? []).filter(
+              (d) => d.from >= 0 && d.to >= d.from && d.to <= text.length,
+            );
+          } catch (e) {
+            return [{ from: 0, to: 0, severity: "info", message: String(e) }];
+          }
+        },
+        { delay: 650 },
+      ),
+      hoverTooltip((_, pos) => {
+        const s = checked === query.value ? symbolAt(pos, symbols) : undefined;
+        if (!s) return null;
+        return {
+          pos,
+          create() {
+            const dom = document.createElement("div");
+            dom.style.padding = "6px";
+            dom.textContent =
+              s.variable + " · " + s.types.join(" | ") + " · F12 definition";
+            return { dom };
+          },
+        };
+      }),
       history(),
       StreamLanguage.define(cypher),
       syntaxHighlighting(defaultHighlightStyle),
       bracketMatching(),
       EditorView.lineWrapping,
       keymap.of([
+        {
+          key: "F12",
+          run(v) {
+            void jumpToDefinition(v);
+            return true;
+          },
+        },
+        {
+          key: "Shift-Alt-f",
+          run() {
+            void format();
+            return true;
+          },
+        },
         { key: "Ctrl-Enter", run },
         { key: "Cmd-Enter", run },
         { key: "Ctrl-Space", run: startCompletion },
@@ -64,9 +170,29 @@ onMounted(() => {
             const prefix = ctx.state.sliceDoc(0, word.from);
             if (!word.text && !ctx.explicit && !/[.:]$/.test(prefix))
               return null;
+            const local = suggestions(prefix, props.schema);
+            if (ctx.explicit && !/[.:]$/.test(prefix)) {
+              return service
+                .run(
+                  "complete",
+                  ctx.state.doc.toString(),
+                  props.schema,
+                  ctx.pos,
+                )
+                .then((r) => ({
+                  from: word.from,
+                  options: [
+                    ...local,
+                    ...(r.options ?? []).filter(
+                      (o) => !local.some((s) => s.label === o.label),
+                    ),
+                  ],
+                }))
+                .catch(() => ({ from: word.from, options: local }));
+            }
             return {
               from: word.from,
-              options: suggestions(prefix, props.schema),
+              options: local,
             };
           },
         ],

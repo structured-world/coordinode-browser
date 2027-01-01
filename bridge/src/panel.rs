@@ -37,6 +37,15 @@ pub fn mount_panel(router: Router, ui: &Path, host: &'static str) -> Router {
             }),
         )
         .route(
+            "/__graph/language.js",
+            get(async || {
+                (
+                    [(CONTENT_TYPE, "text/javascript")],
+                    include_str!("../../dist/panel/language.js"),
+                )
+            }),
+        )
+        .route(
             "/__graph/panel.css",
             get(async || {
                 (
