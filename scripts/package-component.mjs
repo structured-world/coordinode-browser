@@ -3,6 +3,7 @@ import { relative, sep } from "node:path";
 import ts from "typescript";
 const {
   name,
+  productName,
   version,
   license,
   description,
@@ -29,7 +30,7 @@ const guide = readFileSync("README.md", "utf8")
 if (!guide) throw new Error("Missing component installation guide");
 writeFileSync(
   output + "/README.md",
-  `# CoordiNode Browser\n\n${description}.\n\n## ${guide.trimEnd()}\n\n[Full documentation and screenshots](${homepage})\n`,
+  `# ${productName}\n\n${description}.\n\n## ${guide.trimEnd()}\n\n[Full documentation and screenshots](${homepage})\n`,
 );
 
 // The generated clients already have declarations, so vue-tsc does not emit them.

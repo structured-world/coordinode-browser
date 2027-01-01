@@ -1,4 +1,4 @@
-# Contributing to CoordiNode Browser
+# Contributing to CoordiNode Studio
 
 ## Build and test
 

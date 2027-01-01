@@ -40,12 +40,12 @@ jobs:
       - run: cargo +stable build --manifest-path bridge/Cargo.toml --features panel
       - run: npm run pack:component
       - name: Install the organization package outside the source tree
-        run: npm install --prefix "$RUNNER_TEMP/consumer" --no-save --ignore-scripts "$GITHUB_WORKSPACE"/dist/structured-world-coordinode-browser-*.tgz
+        run: npm install --prefix "$RUNNER_TEMP/consumer" --no-save --ignore-scripts "$GITHUB_WORKSPACE"/dist/structured-world-coordinode-studio-*.tgz
       - name: Check published exports
         working-directory: ${{ runner.temp }}/consumer
         run: node --input-type=module < "$GITHUB_WORKSPACE/tests/component.mjs"
       - uses: actions/upload-artifact@v7
         with:
           name: component
-          path: dist/structured-world-coordinode-browser-*.tgz
+          path: dist/structured-world-coordinode-studio-*.tgz
           if-no-files-found: error

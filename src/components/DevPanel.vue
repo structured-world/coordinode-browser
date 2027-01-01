@@ -44,7 +44,7 @@ const connection = embedded(props.audit);
           flat
           dense
           icon="close"
-          aria-label="Close browser"
+          aria-label="Close CoordiNode Studio"
           @click="open = false" /></GraphBrowser
     ></q-card>
   </q-dialog>
