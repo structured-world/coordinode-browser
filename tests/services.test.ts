@@ -140,6 +140,9 @@ test("compare nested results and duplicates after binary gRPC-Web decoding", asy
   const client = server(endpoint, "west");
   const { rows: before } = await client.execute("RETURN $cell", signal);
   const { rows: after } = await client.execute("RETURN $cell", signal);
+  // Nested containers must survive one parse, even when a leaf looks like JSON.
+  assert.deepEqual(JSON.parse(before[1]!.fields.cell!), { a: ["1"], b: "1" });
+  assert.deepEqual(JSON.parse(before[6]!.fields.cell!), [{ a: ["1"], b: "1" }]);
   assert.equal(before[0]!.fields.cell, '["1"]');
   assert.equal(before[0]!.fields.cell, after[0]!.fields.cell);
   assert.equal(before[3]!.fields.cell, after[2]!.fields.cell);
