@@ -12,6 +12,15 @@ const {
 } = JSON.parse(readFileSync("package.json", "utf8"));
 const output = "dist/component";
 cpSync("LICENSE", output + "/LICENSE");
+// Vite collects notices for the main bundle separately from the language worker.
+const notices = output + "/THIRD-PARTY-NOTICES.md";
+const languageNotice = new URL(
+  import.meta.resolve("@structured-world/coordinode-cypher/NOTICE"),
+);
+writeFileSync(
+  notices,
+  readFileSync(notices, "utf8") + "\n\n" + readFileSync(languageNotice, "utf8"),
+);
 
 // Keep the npm instructions focused on consuming the component.
 const guide = readFileSync("README.md", "utf8")

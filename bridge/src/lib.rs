@@ -65,13 +65,28 @@ impl ProjectedNode<'_> {
 }
 
 pub struct Panel {
+    access: AccessMode,
     run: Arc<Access>,
     gate: Arc<Semaphore>,
     resolve: Option<TypeResolver>,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AccessMode {
+    ReadOnly,
+    ReadWrite,
+}
+
+/// Bind the inspector to the access granted by the authenticated host.
+pub fn service_with_access(
+    run: impl Fn(Work<'_>) + Send + Sync + 'static,
+    access: AccessMode,
+    resolve: Option<TypeResolver>,
+) -> InspectorServer<Panel> {
+    inspector_service(Arc::new(run), resolve, access)
+}
 
 pub fn service(run: impl Fn(Work<'_>) + Send + Sync + 'static) -> InspectorServer<Panel> {
-    inspector_service(Arc::new(run), None)
+    inspector_service(Arc::new(run), None, AccessMode::ReadWrite)
 }
 
 /// Resolve application types from the same projected values as the displayed row.
@@ -79,11 +94,16 @@ pub fn service_with_node_types(
     run: impl Fn(Work<'_>) + Send + Sync + 'static,
     resolve: TypeResolver,
 ) -> InspectorServer<Panel> {
-    inspector_service(Arc::new(run), Some(resolve))
+    inspector_service(Arc::new(run), Some(resolve), AccessMode::ReadWrite)
 }
 
-fn inspector_service(run: Arc<Access>, resolve: Option<TypeResolver>) -> InspectorServer<Panel> {
+fn inspector_service(
+    run: Arc<Access>,
+    resolve: Option<TypeResolver>,
+    access: AccessMode,
+) -> InspectorServer<Panel> {
     InspectorServer::new(Panel {
+        access,
         run,
         gate: Arc::new(Semaphore::new(1)),
         resolve,
@@ -124,20 +144,88 @@ impl Panel {
     }
 }
 
+// A sibling origin must not drive the inspector using the developer's browser.
+// Native clients do not send Fetch Metadata. Host access controls still apply.
+fn check_origin<T>(request: &Request<T>) -> Result<(), Status> {
+    if request
+        .metadata()
+        .get("sec-fetch-site")
+        .is_some_and(|site| site != "same-origin")
+    {
+        return Err(failure(
+            Code::PermissionDenied,
+            "CROSS_ORIGIN",
+            "Open the inspector on the host origin",
+        ));
+    }
+    Ok(())
+}
+
 #[tonic::async_trait]
 impl Inspector for Panel {
+    async fn storage(
+        &self,
+        request: Request<SchemaRequest>,
+    ) -> Result<Response<StorageResponse>, Status> {
+        use coordinode_core::graph::stats::StorageStats;
+        check_origin(&request)?;
+        self.perform(|db| {
+            let stats = db.compute_stats().ok_or_else(|| {
+                failure(
+                    Code::Internal,
+                    "STORAGE_STATS",
+                    "Cannot read planner statistics",
+                )
+            })?;
+            let approximate_disk_bytes = db
+                .engine()
+                .disk_space()
+                .map_err(|error| failure(Code::Internal, "DISK_SPACE", error.to_string()))?;
+            Ok(StorageResponse {
+                approximate_disk_bytes,
+                nodes: stats.total_node_count(),
+                labels: stats.label_count(),
+                estimated_fan_out: stats.avg_fan_out(),
+            })
+        })
+        .await
+    }
+    async fn catalog(
+        &self,
+        request: Request<SchemaRequest>,
+    ) -> Result<Response<CatalogResponse>, Status> {
+        check_origin(&request)?;
+        self.perform(schema::definitions).await
+    }
     async fn inspect(
         &self,
         request: Request<InspectRequest>,
     ) -> Result<Response<InspectResponse>, Status> {
+        check_origin(&request)?;
         let resolve = self.resolve;
-        self.perform(move |db| execute(db, request.into_inner(), resolve))
-            .await
+        let access = self.access;
+        self.perform(move |db| {
+            let req = request.into_inner();
+            if access == AccessMode::ReadOnly
+                && !db
+                    .statement_traits(&req.query, &|_| None)
+                    .is_some_and(|traits| !traits.writes)
+            {
+                return Err(failure(
+                    Code::PermissionDenied,
+                    "READ_ONLY",
+                    "This inspector only accepts read statements",
+                ));
+            }
+            execute(db, req, resolve)
+        })
+        .await
     }
     async fn explain(
         &self,
         request: Request<ExplainRequest>,
     ) -> Result<Response<Explanation>, Status> {
+        check_origin(&request)?;
         self.perform(move |db| {
             db.explain_cypher(&request.into_inner().query)
                 .map(|plan| Explanation { plan })
@@ -145,13 +233,18 @@ impl Inspector for Panel {
         })
         .await
     }
-    async fn schema(&self, _: Request<SchemaRequest>) -> Result<Response<SchemaResponse>, Status> {
+    async fn schema(
+        &self,
+        request: Request<SchemaRequest>,
+    ) -> Result<Response<SchemaResponse>, Status> {
+        check_origin(&request)?;
         self.perform(schema::catalog).await
     }
     async fn load_node(
         &self,
         request: Request<LoadNodeRequest>,
     ) -> Result<Response<EditableNode>, Status> {
+        check_origin(&request)?;
         self.perform(move |db| edit::load(db, request.into_inner().node_id))
             .await
     }
@@ -159,6 +252,14 @@ impl Inspector for Panel {
         &self,
         request: Request<PatchNodeRequest>,
     ) -> Result<Response<Row>, Status> {
+        check_origin(&request)?;
+        if self.access == AccessMode::ReadOnly {
+            return Err(failure(
+                Code::PermissionDenied,
+                "READ_ONLY",
+                "This inspector does not allow edits",
+            ));
+        }
         let resolve = self.resolve;
         self.perform(move |db| edit::save(db, request.into_inner(), resolve))
             .await
@@ -194,7 +295,7 @@ fn execute(db: &Database, request: InspectRequest, resolve: Option<TypeResolver>
             request
                 .parameters
                 .into_iter()
-                .map(|(k, v)| edit::bind(v).map(|value| (k, value)))
+                .map(|(k, v)| bind_parameter(v).map(|value| (k, value)))
                 .collect::<Result<_, _>>()?,
         )
     };
@@ -214,6 +315,21 @@ fn execute(db: &Database, request: InspectRequest, resolve: Option<TypeResolver>
     response.commit_ts = commit_ts;
     response.execution_us = execution_us;
     Ok(response)
+}
+
+fn bind_parameter(cell: coordinode::v1::common::PropertyValue) -> Result<Value, Status> {
+    use coordinode::v1::common::property_value::Value as Parameter;
+    if let Some(Parameter::VectorValue(vector)) = cell.value {
+        if vector.values.is_empty() || vector.values.iter().any(|v| !v.is_finite()) {
+            return Err(failure(
+                Code::InvalidArgument,
+                "INVALID_VECTOR",
+                "Expected a nonempty finite vector",
+            ));
+        }
+        return Ok(Value::Vector(vector.values));
+    }
+    edit::bind(cell)
 }
 
 fn display(rows: Vec<BTreeMap<String, Value>>, resolve: Option<TypeResolver>) -> Answer {

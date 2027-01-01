@@ -6,6 +6,8 @@ import type { LoadSchema } from "../cypher/schema";
 import { GrpcWebFetchTransport } from "@protobuf-ts/grpcweb-transport";
 import { RpcError } from "@protobuf-ts/runtime-rpc";
 import { InspectorClient } from "../protos/inspect.client";
+import { fields, type Tools } from "./tools";
+import { activity, type Audit } from "./activity";
 
 function rpcError(error: unknown): never {
   if (error instanceof RpcError) {
@@ -42,17 +44,39 @@ function unpack({ fields, paths, scalars, nodeTypes }: Row) {
     ),
   };
 }
-export function embedded(): {
+export function embedded(audit?: Audit): {
   execute: Execute;
   explain: Explain;
   editor: Editor;
   schema: LoadSchema;
+  tools: Tools;
 } {
+  const log = activity(audit);
   const client = new InspectorClient(
-    new GrpcWebFetchTransport({ baseUrl: location.origin }),
+    new GrpcWebFetchTransport({
+      baseUrl: location.origin,
+      interceptors: [log.interceptor],
+      fetchInit: { redirect: "error", mode: "same-origin" },
+    }),
   );
 
   return {
+    tools: {
+      reports: {
+        Activity: log.report,
+        Storage: async (abort) => [
+          fields(await client.storage({}, { abort }).response.catch(rpcError)),
+        ],
+        Indexes: async (abort) =>
+          (
+            await client.catalog({}, { abort }).response.catch(rpcError)
+          ).indexes.map(fields),
+        Constraints: async (abort) =>
+          (
+            await client.catalog({}, { abort }).response.catch(rpcError)
+          ).constraints.map(fields),
+      },
+    },
     async explain(query, abort) {
       return (
         await client.explain({ query }, { abort }).response.catch(rpcError)
@@ -64,11 +88,30 @@ export function embedded(): {
         .response.catch(rpcError);
       return {
         rows: response.rows.map(unpack),
+        stats:
+          response.commitTs === undefined
+            ? {}
+            : { commitTs: String(response.commitTs) },
         executionMs: Number(response.executionUs) / 1000,
         committed: response.commitTs !== undefined,
       };
     },
-    schema: (abort) => client.schema({}, { abort }).response.catch(rpcError),
+    async schema(abort) {
+      const { labels, relationships } = await client
+        .schema({}, { abort })
+        .response.catch(rpcError);
+      const describe = ({
+        schemaRevision,
+        ...entry
+      }: (typeof labels)[number]) =>
+        schemaRevision === undefined
+          ? entry
+          : { ...entry, revision: String(schemaRevision) };
+      return {
+        labels: labels.map(describe),
+        relationships: relationships.map(describe),
+      };
+    },
     editor: {
       async load(id, abort) {
         const { revision, properties } = await client

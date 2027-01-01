@@ -6,11 +6,17 @@
     "moduleResolution": "Bundler",
     "rootDir": "../.generated",
     "outDir": "../src/protos",
-    "declaration": true
+    "declaration": true,
+    "removeComments": true
   },
   "files": [
     "../.generated/inspect.client.ts",
     "../.generated/coordinode/v1/query/cypher.client.ts",
+    "../.generated/coordinode/v1/query/text.client.ts",
+    "../.generated/coordinode/v1/query/vector.client.ts",
+    "../.generated/coordinode/v1/operation/operation.client.ts",
+    "../.generated/coordinode/v1/admin/cluster.client.ts",
+    "../.generated/coordinode/v1/health/health.client.ts",
     "../.generated/coordinode/v2/graph/schema.client.ts"
   ]
 }

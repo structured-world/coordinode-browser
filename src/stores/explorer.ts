@@ -1,4 +1,5 @@
-import { defineStore } from "pinia";
+import { defineStore, type Pinia } from "pinia";
+import { bind, type Parameter } from "../cypher/workbench";
 import { ref, shallowRef } from "vue";
 import {
   project,
@@ -9,7 +10,22 @@ import {
   type Item,
 } from "../graph/graph";
 
-export const useExplorer = defineStore("coordinode-browser", () => {
+// A host can mount several independent workspaces in one application.
+export function useExplorer(host: Pinia, id: string) {
+  const store = defineStore("coordinode-browser/" + id, explorer)(host);
+  return {
+    store,
+    dispose() {
+      store.clear();
+      store.$dispose();
+      delete host.state.value[store.$id];
+    },
+  };
+}
+function explorer() {
+  const parameters = ref<Parameter[]>([]);
+  const stats = shallowRef<Record<string, string>>({});
+  const lastRequest = shallowRef<{ query: string; parameters: Parameter[] }>();
   const query = ref(nodes),
     items = shallowRef<Item[]>([]),
     rows = shallowRef<Row[]>([]),
@@ -28,6 +44,7 @@ export const useExplorer = defineStore("coordinode-browser", () => {
   }>();
   const expansions = shallowRef<{ root: string; ids: Set<string> }[]>([]);
   const pathIds = shallowRef<string[]>([]);
+  const sourceRow = ref<number>();
   function collapse() {
     const last = expansions.value.at(-1);
     if (!last || busy.value) return;
@@ -40,6 +57,7 @@ export const useExplorer = defineStore("coordinode-browser", () => {
     selected.value = last.root;
     expansions.value = expansions.value.slice(0, -1);
     pathIds.value = [];
+    sourceRow.value = undefined;
     error.value = "";
   }
   function clear() {
@@ -51,10 +69,13 @@ export const useExplorer = defineStore("coordinode-browser", () => {
     selected.value = "";
     error.value = "";
     ms.value = undefined;
+    stats.value = {};
+    lastRequest.value = undefined;
     committed.value = false;
     plan.value = undefined;
     expansions.value = [];
     pathIds.value = [];
+    sourceRow.value = undefined;
     view.value = "graph";
   }
   async function run(
@@ -75,12 +96,15 @@ export const useExplorer = defineStore("coordinode-browser", () => {
           statement,
           ...history.value.filter((q) => q !== statement),
         ].slice(0, 30);
+      // Keep the submitted values even if the draft changes while the request runs.
+      const submitted = expand ? [] : parameters.value.map((p) => ({ ...p }));
+      const bindings = expand ? {} : bind(submitted, statement);
       const prefix = /^\s*(EXPLAIN|PROFILE)\b\s*/i.exec(statement);
       const sql = statement.slice(prefix?.[0].length ?? 0);
       if (prefix) {
         if (!explain)
           throw Error("This connection does not provide query plans");
-        const text = await explain(sql, controller.signal);
+        const text = await explain(sql, controller.signal, bindings);
         if (controller.signal.aborted) return;
         const profile = prefix[1]!.toUpperCase() === "PROFILE";
         plan.value = { text, profile };
@@ -94,9 +118,11 @@ export const useExplorer = defineStore("coordinode-browser", () => {
         rows: result,
         committed: wrote,
         executionMs,
-      } = await execute(sql, controller.signal);
+        stats: summary,
+      } = await execute(sql, controller.signal, bindings);
       if (controller.signal.aborted) return;
       committed.value = wrote;
+      if (!expand && summary) stats.value = summary;
       const graph = project(result, expand ? items.value : []);
       if (expand) {
         const old = new Set(items.value.map((i) => i.id));
@@ -106,8 +132,12 @@ export const useExplorer = defineStore("coordinode-browser", () => {
         if (ids.size)
           expansions.value = [...expansions.value, { root: expand.root, ids }];
         pathIds.value = expand.path ? project(result).map((i) => i.id) : [];
+        sourceRow.value = undefined;
       }
-      if (!expand) rows.value = result;
+      if (!expand) {
+        rows.value = result;
+        lastRequest.value = { query: statement, parameters: submitted };
+      }
       items.value = graph;
       ms.value = Math.round(performance.now() - start);
       if (plan.value && !expand) plan.value.executionMs = executionMs;
@@ -125,6 +155,9 @@ export const useExplorer = defineStore("coordinode-browser", () => {
   }
   return {
     query,
+    parameters,
+    lastRequest,
+    stats,
     items,
     rows,
     selected,
@@ -140,5 +173,6 @@ export const useExplorer = defineStore("coordinode-browser", () => {
     expansions,
     collapse,
     pathIds,
+    sourceRow,
   };
-});
+}

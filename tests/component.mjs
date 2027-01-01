@@ -16,6 +16,12 @@ test("the component entry exposes both views, adapters and styles", () => {
   assert.equal(typeof server, "function");
   accessSync(
     new URL(
+      "language.js",
+      import.meta.resolve("@structured-world/coordinode-browser"),
+    ),
+  );
+  accessSync(
+    new URL(
       import.meta.resolve("@structured-world/coordinode-browser/style.css"),
     ),
   );

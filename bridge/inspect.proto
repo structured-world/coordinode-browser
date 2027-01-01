@@ -7,11 +7,41 @@ service Inspector {
   rpc Inspect(InspectRequest) returns (InspectResponse);
   rpc Explain(ExplainRequest) returns (Explanation);
   rpc Schema(SchemaRequest) returns (SchemaResponse);
+  rpc Catalog(SchemaRequest) returns (CatalogResponse);
+  rpc Storage(SchemaRequest) returns (StorageResponse);
   rpc LoadNode(LoadNodeRequest) returns (EditableNode);
   rpc PatchNode(PatchNodeRequest) returns (Row);
 }
 
 message SchemaRequest {}
+message StorageResponse {
+  // Engine estimate across storage trees, in bytes at inspection time.
+  uint64 approximate_disk_bytes = 1;
+  // Node count from the database planner statistics snapshot.
+  uint64 nodes = 2;
+  // Number of labels counted by the same planner snapshot.
+  uint64 labels = 3;
+  // Sampled outgoing connections per adjacency list, used for cost estimates.
+  double estimated_fan_out = 4;
+}
+message CatalogResponse {
+  // Physical index definitions in the database opened by the host.
+  repeated CatalogEntry indexes = 1;
+  // Active or validating node constraints, including their property targets.
+  repeated CatalogEntry constraints = 2;
+}
+message CatalogEntry {
+  // User-assigned catalog name, absent for unnamed indexes.
+  optional string name = 1;
+  // Label the object applies to, empty for built-in label lookup.
+  string label = 2;
+  // Property names in definition order, empty for a label lookup.
+  repeated string properties = 3;
+  // Engine-reported index family or constraint requirement for display.
+  string kind = 4;
+  // Durable definition state. Does not imply serving readiness.
+  string state = 5;
+}
 message SchemaResponse {
   // Node labels from the catalog and stored node counts.
   repeated SchemaEntry labels = 1;
@@ -27,6 +57,10 @@ message SchemaEntry {
   optional uint64 count = 3;
   // Immutable key property identifying a parallel relationship, when declared.
   optional string discriminator = 4;
+  // Engine type names keyed by declared property. Absent for untyped fields.
+  map<string, string> types = 5;
+  // Latest published schema revision, absent for observed, undeclared types.
+  optional uint64 schema_revision = 6;
 }
 message LoadNodeRequest {
   // The selected node's storage ID in the host database.
@@ -49,7 +83,7 @@ message PatchNodeRequest {
 message InspectRequest {
   // Developer Cypher statement executed directly on the disposable host database.
   string query = 1;
-  // Scalar values supplied by the editor and bound to named Cypher parameters.
+  // Named scalar or nonempty finite float vector parameters supplied by the editor.
   map<string, coordinode.v1.common.PropertyValue> parameters = 2;
 }
 message ExplainRequest {

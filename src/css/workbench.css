@@ -1,0 +1,182 @@
+.cn-lab.q-card {
+  display: grid;
+  grid-template-columns: 154px minmax(0, 1fr);
+  width: min(920px, 94vw);
+  max-width: 94vw;
+  height: min(630px, 88vh);
+  border-radius: 12px;
+  font: 14px/1.5 system-ui;
+  color: #203e4c;
+  overflow: hidden;
+}
+.cn-lab-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 18px 9px;
+  background: #122c38;
+  overflow: auto;
+}
+.cn-lab button:not(.q-btn),
+.cn-lab select,
+.cn-lab input:not([type="checkbox"]) {
+  background: white;
+  border: 1px solid #c9dade;
+  border-radius: 6px;
+  color: #234854;
+  font: inherit;
+  padding: 8px 11px;
+  min-width: 0;
+  max-width: 100%;
+}
+.cn-lab button:not(.q-btn) {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cn-lab button:not(.q-btn):disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.cn-lab .cn-lab-nav button {
+  background: transparent;
+  color: #bfd6da;
+  border: 0;
+  text-align: left;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+}
+.cn-lab .cn-lab-nav button[aria-pressed="true"],
+.cn-lab button.primary {
+  background: #007569;
+  color: white;
+  border-color: #007569;
+}
+.cn-lab button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px #29a699;
+}
+.cn-lab-body {
+  padding: 0 24px 24px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.cn-lab-head,
+.cn-lab-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.cn-lab-head {
+  position: sticky;
+  top: 0;
+  background: white;
+  justify-content: space-between;
+  padding: 15px 0;
+  border-bottom: 1px solid #dfe9eb;
+  z-index: 1;
+  margin-top: 0;
+}
+.cn-lab h2,
+.cn-lab h3 {
+  font: 650 21px/1.3 system-ui;
+  letter-spacing: normal;
+  margin: 0;
+}
+.cn-lab h3 {
+  font-size: 15px;
+  margin: 20px 0 10px;
+}
+.cn-lab-row input:not([type="checkbox"]),
+.cn-lab-row select,
+.cn-lab-row b {
+  flex: 1;
+}
+.cn-lab-row input:not([type="checkbox"]) {
+  min-width: 105px;
+}
+.cn-lab pre,
+.cn-lab code {
+  white-space: pre-wrap;
+  font:
+    13px/1.55 ui-monospace,
+    monospace;
+  background: #eff5f5;
+  padding: 6px;
+  border-radius: 5px;
+}
+.cn-lab pre {
+  padding: 14px;
+}
+.cn-lab article,
+.cn-lab details {
+  padding: 12px 0;
+  border-top: 1px solid #dce7ea;
+}
+.cn-lab summary {
+  cursor: pointer;
+  color: #007569;
+  font-weight: 600;
+}
+.cn-lab [role="alert"] {
+  color: #a03922;
+}
+.cn-lab .cn-grid {
+  overflow: auto;
+}
+.cn-lab table {
+  font: 13px system-ui;
+  width: 100%;
+  border-collapse: collapse;
+}
+.cn-lab th,
+.cn-lab td {
+  text-align: left;
+  padding: 9px;
+  min-width: 98px;
+  border-bottom: 1px solid #dce7ea;
+}
+.cn-lab th {
+  background: #e5efef;
+}
+.cn-lab meter,
+.cn-lab small {
+  display: block;
+  width: 100%;
+}
+.cn-lab .topology > div {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  gap: 6px;
+  margin: 8px 0;
+  align-items: center;
+  text-align: center;
+}
+.cn-lab .topology b {
+  padding: 8px;
+  background: #e4f2f0;
+  border-radius: 18px;
+  color: #007569;
+}
+.cn-lab .topology span {
+  border-bottom: 1px solid #678391;
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .cn-lab.q-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .cn-lab-nav {
+    flex: none;
+    flex-direction: row;
+    padding: 6px;
+  }
+  .cn-lab-body {
+    padding-inline: 14px;
+  }
+}

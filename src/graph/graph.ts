@@ -11,13 +11,21 @@ export interface Path {
   nodes: string[];
   rels: Hop[];
 }
+// Comparison metadata stays out of JSON exports and the display projection.
+export const comparisonCells = Symbol("comparisonCells");
 export interface Row {
+  [comparisonCells]?: Record<string, import("@protobuf-ts/runtime").JsonValue>;
   nodeTypes?: Record<string, NodeType>;
   types?: Record<string, Scalar>;
   fields: Record<string, string>;
   paths: Record<string, Path>;
 }
-export type Explain = (query: string, signal: AbortSignal) => Promise<string>;
+export type Bindings = Record<string, PropertyValue>;
+export type Explain = (
+  query: string,
+  signal: AbortSignal,
+  parameters?: Bindings,
+) => Promise<string>;
 export type Execute = (
   query: string,
   signal: AbortSignal,
@@ -25,6 +33,7 @@ export type Execute = (
 ) => Promise<{
   rows: Row[];
   committed: boolean;
+  stats?: Record<string, string>;
   executionMs?: number | undefined;
 }>;
 export type Item = {
