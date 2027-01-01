@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { preview, suggestions, withObserved } from "../src/cypher/schema.ts";
+import { preview, withObserved } from "../src/cypher/schema.ts";
+import { complete } from "@structured-world/coordinode-cypher";
+function suggestions(text: string, schema: typeof catalog) {
+  return complete(text, text.length, schema).options;
+}
 
 const catalog = {
   labels: [
@@ -18,6 +22,15 @@ test("completion follows node and relationship bindings", () => {
   assert.deepEqual(names("a."), ["name"]);
   assert.deepEqual(names("r."), ["since"]);
   assert.deepEqual(names("b."), ["status"]);
+});
+
+// WITH renames the node. Job and relationship fields must stay out of its list.
+test("completion preserves a projected node type", () => {
+  const options = suggestions("MATCH (a:Team) WITH a AS t RETURN t.", catalog);
+  assert.deepEqual(
+    options.map((s) => s.label),
+    ["name"],
+  );
 });
 
 // Names from an open database must stay identifiers even with embedded quotes.

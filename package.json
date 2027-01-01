@@ -21,6 +21,7 @@
     "check": "npm run generate && node --import tsx --test tests/*.test.ts",
     "e2e": "playwright test tests/live.spec.ts tests/explore.spec.ts --workers=1",
     "e2e:workbench": "playwright test tests/workbench.spec.ts --workers=1",
+    "e2e:language": "playwright test tests/language.spec.ts --workers=1",
     "clean": "node scripts/clean.mjs"
   },
   "repository": {
@@ -40,11 +41,11 @@
     "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
-    "@neo4j-cypher/language-support": "^2.0.0-next.40",
     "@protobuf-ts/grpcweb-transport": "^2.11.1",
     "@protobuf-ts/runtime": "^2.11.1",
     "@protobuf-ts/runtime-rpc": "^2.11.1",
     "@quasar/extras": "^2.1.0",
+    "@structured-world/coordinode-cypher": "0.1.0",
     "cytoscape": "^3.35.1",
     "cytoscape-svg": "^0.4.0",
     "d3-force-3d": "^3.0.9",

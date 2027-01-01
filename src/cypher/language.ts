@@ -15,6 +15,7 @@ type Reply = {
     types: string[];
     references: number[];
   }[];
+  from?: number;
   options?: Completion[];
 };
 export function language() {
@@ -48,15 +49,19 @@ export function language() {
       };
       worker.onerror = (e) => stop(e.message || "Language service unavailable");
     }
-    const schema = {
-      labels: s.labels.map((l) => l.name),
-      relationshipTypes: s.relationships.map((l) => l.name),
-      propertyKeys: [
-        ...new Set(
-          [...s.labels, ...s.relationships].flatMap((e) => e.properties),
-        ),
-      ],
-    };
+    const entry = ({ name, properties, types }: Schema["labels"][number]) => ({
+      name,
+      properties: [...properties],
+      types: types && { ...types },
+    });
+    const schema =
+      action === "complete"
+        ? {
+            labels: s.labels.map(entry),
+            relationships: s.relationships.map(entry),
+            procedures: s.procedures?.map((p) => ({ ...p })),
+          }
+        : undefined;
     const current = ++id;
     worker.postMessage({ id: current, action, text, schema, pos });
     return new Promise<Reply>((resolve, reject) =>

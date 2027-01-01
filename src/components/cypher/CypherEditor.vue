@@ -24,7 +24,7 @@ import {
   closeCompletion,
   startCompletion,
 } from "@codemirror/autocomplete";
-import { suggestions, type Schema } from "../../cypher/schema";
+import type { Schema } from "../../cypher/schema";
 const props = defineProps<{ schema: Schema }>();
 const query = defineModel<string>({ required: true });
 const emit = defineEmits<{ run: []; error: [message: string] }>();
@@ -170,30 +170,17 @@ onMounted(() => {
             const prefix = ctx.state.sliceDoc(0, word.from);
             if (!word.text && !ctx.explicit && !/[.:]$/.test(prefix))
               return null;
-            const local = suggestions(prefix, props.schema);
-            if (ctx.explicit && !/[.:]$/.test(prefix)) {
-              return service
-                .run(
-                  "complete",
-                  ctx.state.doc.toString(),
-                  props.schema,
-                  ctx.pos,
-                )
-                .then((r) => ({
-                  from: word.from,
-                  options: [
-                    ...local,
-                    ...(r.options ?? []).filter(
-                      (o) => !local.some((s) => s.label === o.label),
-                    ),
-                  ],
-                }))
-                .catch(() => ({ from: word.from, options: local }));
-            }
-            return {
-              from: word.from,
-              options: local,
-            };
+            return service
+              .run("complete", ctx.state.doc.toString(), props.schema, ctx.pos)
+              .then(({ from, options }) =>
+                ctx.aborted || from === undefined || !options?.length
+                  ? null
+                  : { from, options },
+              )
+              .catch((error: unknown) => {
+                if (!ctx.aborted) emit("error", String(error));
+                return null;
+              });
           },
         ],
       }),

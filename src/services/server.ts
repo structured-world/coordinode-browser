@@ -29,7 +29,7 @@ import {
 import { CypherServiceClient } from "../protos/coordinode/v1/query/cypher.client";
 import { SchemaServiceClient } from "../protos/coordinode/v2/graph/schema.client";
 import { display, editable, scalar } from "./values";
-import type { LoadSchema } from "../cypher/schema";
+import { listProcedures, type LoadSchema } from "../cypher/schema";
 import type { Execute, Row, Explain } from "../graph/graph";
 import { parseScalar, type Editor } from "../graph/properties";
 
@@ -174,7 +174,12 @@ export function server(
           options(signal),
         ).response;
       const action = risk(query);
-      if (!session.trackWrites || action === "read" || action === "plan")
+      if (
+        !session.trackWrites ||
+        query === listProcedures ||
+        action === "read" ||
+        action === "plan"
+      )
         return await send();
       if ((session.apiKey || session.token) && !session.account?.trim())
         throw Error("Provide an account name for tracked writes");

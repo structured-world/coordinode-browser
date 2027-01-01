@@ -43,10 +43,12 @@ for their properties. A scalar result opens the table.
   the tab name to rename it. Use **Parameters** to bind a string, int64,
   float, boolean, timestamp in microseconds or a vector such as `[0.2,0.8]`.
   Running a statement with missing values opens the form first.
-- **Format** (Shift+Alt+F), semantic checks and explicit completion use
-  a lazily loaded Cypher language worker. Hover a variable or press F12
-  to inspect its definition. Diagnostics are advisory. CoordiNode accepts
-  extensions outside the language service's dialect.
+- **Format** (Shift+Alt+F), diagnostics and completion (Ctrl+Space) use the
+  [CoordiNode Cypher parser](https://github.com/structured-world/coordinode-cypher)
+  in a lazy WebAssembly worker. Type a dot after a variable for properties
+  from its projected type. CALL and YIELD use the current procedure catalog.
+  Hover a variable or press F12 to inspect its definition. Diagnostics are
+  advisory. The database validates and authorizes every statement.
 - **Library** saves a named query and its parameters, or all tabs. Opening
   a collection restores drafts without executing them. Import and export
   JSON for sharing. Both exported files and local storage contain literal
@@ -172,7 +174,8 @@ import "@structured-world/coordinode-browser/style.css";
 For a full page, mount `GraphBrowser` in a container with a height. Multiple
 instances can share Pinia. Remount on changes of endpoint, namespace or user,
 and scope the workspace key to all three. Serve the emitted language worker
-as JavaScript alongside the bundle and allow same-origin workers in your CSP.
+as JavaScript alongside the bundle. Allow same-origin workers and WebAssembly
+compilation (`'wasm-unsafe-eval'` in `script-src` for a restrictive CSP).
 
 ```vue
 <script setup lang="ts">
@@ -303,6 +306,7 @@ The package exports come from `src/index.ts`.
 | `npm run generate` | protobuf-ts clients in `src/protos` and a descriptor set in `.generated` |
 | `npm run typecheck` | Generated clients, Quasar types and Vue type checks |
 | `npm run build` | Standalone SPA in `dist/spa` |
+| `npm run e2e:language` | Chromium tests against `npm run preview` with a binary gRPC-Web fixture |
 | `npm run build:component` | Installable component directory in `dist/component` |
 | `npm run pack:component` | npm archive in `dist` |
 | `npm run build:panel` | Panel script, language worker and stylesheet in `dist/panel` for the Rust bridge |

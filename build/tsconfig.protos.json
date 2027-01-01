@@ -6,7 +6,8 @@
     "moduleResolution": "Bundler",
     "rootDir": "../.generated",
     "outDir": "../src/protos",
-    "declaration": true
+    "declaration": true,
+    "removeComments": true
   },
   "files": [
     "../.generated/inspect.client.ts",

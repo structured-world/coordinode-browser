@@ -1,10 +1,11 @@
 import { ref, watch } from "vue";
-import type { LoadSchema, Schema } from "../cypher/schema";
+import { listProcedures, type LoadSchema, type Schema } from "../cypher/schema";
 import type { Execute } from "../graph/graph";
 
-export function useLiveSchema(
-  connection: { schema?: LoadSchema | undefined; execute: Execute },
-) {
+export function useLiveSchema(connection: {
+  schema?: LoadSchema | undefined;
+  execute: Execute;
+}) {
   const catalog = ref<Schema>({ labels: [], relationships: [] });
   const schemaError = ref("");
   const loading = ref(false);
@@ -19,6 +20,21 @@ export function useLiveSchema(
       const result = await connection.schema(signal);
       if (signal.aborted) return;
       catalog.value = result;
+      if (!result.procedures) {
+        try {
+          const { rows } = await connection.execute(listProcedures, signal);
+          if (signal.aborted) return;
+          catalog.value.procedures = rows.flatMap(({ fields }) => {
+            const { name, signature, description } = fields;
+            return name && signature && description !== undefined
+              ? [{ name, signature, description }]
+              : [];
+          });
+        } catch (error) {
+          if (signal.aborted) return;
+          schemaError.value = "Procedure catalog unavailable: " + String(error);
+        }
+      }
       async function count(entries: Schema["labels"], statement: string) {
         if (!entries.some((e) => e.count === undefined)) return;
         const { rows } = await connection.execute(statement, signal);
