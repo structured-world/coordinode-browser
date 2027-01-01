@@ -1,5 +1,46 @@
 import type { Row } from "../graph/graph";
+import { DistanceMetric } from "../protos/coordinode/v1/query/vector";
 import { evidence, type Hit } from "../services/tools";
+
+// VectorResult.distance carries the selected metric's raw score in both RPCs.
+// Keep Cypher ordering and bar direction tied to the same convention.
+const metrics: Partial<
+  Record<
+    DistanceMetric,
+    {
+      label: string;
+      cypher: string;
+      order: "ASC" | "DESC";
+    }
+  >
+> = {
+  [DistanceMetric.COSINE]: {
+    label: "Cosine similarity",
+    cypher: "vector_similarity",
+    order: "DESC",
+  },
+  [DistanceMetric.DOT]: {
+    label: "Dot product",
+    cypher: "vector_dot",
+    order: "DESC",
+  },
+  [DistanceMetric.L1]: {
+    label: "Manhattan distance (L1)",
+    cypher: "vector_manhattan",
+    order: "ASC",
+  },
+  [DistanceMetric.L2]: {
+    label: "Euclidean distance (L2)",
+    cypher: "vector_distance",
+    order: "ASC",
+  },
+};
+
+export function rankingMetric(metric: DistanceMetric) {
+  const definition = metrics[metric];
+  if (!definition) throw Error("Choose a vector metric");
+  return definition;
+}
 
 // CoordiNode extracts text_match only with a literal. Escape the two special
 // characters of a single-quoted Cypher string, preserving actual line breaks.

@@ -14,6 +14,7 @@ import { identifier as q, type Execute } from "../../graph/graph";
 import { evidence, type Tools, type Search } from "../../services/tools";
 import {
   joinRankings,
+  rankingMetric,
   searchLiteral,
   type RankedSource,
 } from "../../cypher/ranking";
@@ -133,21 +134,9 @@ function draft(hybrid: boolean): Draft {
       type: "Vector",
       text: embedding.value,
     });
-    const functions: Partial<Record<DistanceMetric, string>> = {
-      [DistanceMetric.COSINE]: "vector_similarity",
-      [DistanceMetric.L2]: "vector_distance",
-      [DistanceMetric.DOT]: "vector_dot",
-      [DistanceMetric.L1]: "vector_manhattan",
-    };
-    const score =
-      functions[metric.value] + "(n." + q(property.value) + ", $embedding)";
-    query +=
-      "," +
-      score +
-      " AS score ORDER BY score " +
-      ([DistanceMetric.COSINE, DistanceMetric.DOT].includes(metric.value)
-        ? "DESC"
-        : "ASC");
+    const { cypher, order } = rankingMetric(metric.value);
+    const score = cypher + "(n." + q(property.value) + ", $embedding)";
+    query += "," + score + " AS score ORDER BY score " + order;
   }
   return {
     name: hybrid ? "Hybrid" : "Vector",

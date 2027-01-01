@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { QPagination } from "quasar";
-import { rankChange, type RankedSource } from "../../cypher/ranking";
-import { DistanceMetric } from "../../protos/coordinode/v1/query/vector";
+import {
+  rankChange,
+  rankingMetric,
+  type RankedSource,
+} from "../../cypher/ranking";
+import type { DistanceMetric } from "../../protos/coordinode/v1/query/vector";
 const props = defineProps<{
   hits: RankedSource[];
   metric: DistanceMetric;
@@ -46,9 +50,8 @@ const scales = computed(() => {
       : undefined;
   return { vectors: range(values), text: range(text) };
 });
-const higher = computed(() =>
-  [DistanceMetric.COSINE, DistanceMetric.DOT].includes(props.metric),
-);
+const scale = computed(() => rankingMetric(props.metric));
+const higher = computed(() => scale.value.order === "DESC");
 const columns = computed(() =>
   (["vector", "hybrid", "text"] as const).filter((k) => props[k]),
 );
@@ -96,9 +99,8 @@ function width(h: RankedSource, k: "vector" | "hybrid" | "text") {
         </button>
       </div>
       <p v-if="scales.vectors">
-        {{ DistanceMetric[metric] }} · {{ higher ? "higher" : "lower" }} is
-        closer. Bars compare returned scores from
-        {{ displayScore(scales.vectors.min) }} to
+        {{ scale.label }} · {{ higher ? "higher" : "lower" }} is closer. Bars
+        compare returned scores from {{ displayScore(scales.vectors.min) }} to
         {{ displayScore(scales.vectors.max) }}.
         <span v-if="text">Text uses a separate scale.</span>
       </p>

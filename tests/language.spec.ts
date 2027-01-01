@@ -1,5 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import {
+  DistanceMetric,
+  HybridSearchRequest,
+  HybridSearchResponse,
+  VectorSearchRequest,
+  VectorSearchResponse,
+} from "../src/protos/coordinode/v1/query/vector.js";
+import {
   ListLabelsResponse,
   ListEdgeTypesResponse,
 } from "../src/protos/coordinode/v2/graph/schema.js";
@@ -73,7 +80,48 @@ async function connectCatalog(page: Page) {
         }),
       );
     } else if (request.url().endsWith("/ListEdgeTypes")) {
-      message = ListEdgeTypesResponse.toBinary(ListEdgeTypesResponse.create());
+      message = ListEdgeTypesResponse.toBinary(
+        ListEdgeTypesResponse.create({ edgeTypes: [{ name: "LINK" }] }),
+      );
+    } else if (/\/(Vector|Hybrid)Search$/.test(request.url())) {
+      const hybrid = request.url().endsWith("/HybridSearch");
+      const payload = request.postDataBuffer()!.subarray(5);
+      const { metric } = hybrid
+        ? HybridSearchRequest.fromBinary(payload)
+        : VectorSearchRequest.fromBinary(payload);
+      const scores = [DistanceMetric.COSINE, DistanceMetric.DOT].includes(
+        metric,
+      )
+        ? [0.9, 0.3]
+        : [0.1, 0.7];
+      const results = scores.map((distance, index) => ({
+        node: { nodeId: BigInt(index + 1) },
+        distance,
+      }));
+      message = hybrid
+        ? HybridSearchResponse.toBinary(
+            HybridSearchResponse.create({ results }),
+          )
+        : VectorSearchResponse.toBinary(
+            VectorSearchResponse.create({ results }),
+          );
+    } else if (
+      request.url().endsWith("/ExecuteCypher") &&
+      ExecuteCypherRequest.fromBinary(
+        request.postDataBuffer()!.subarray(5),
+      ).query.includes("vector_similarity(")
+    ) {
+      message = ExecuteCypherResponse.toBinary(
+        ExecuteCypherResponse.create({
+          columns: ["n", "score"],
+          rows: [0.9, 0.3].map((floatValue, index) => ({
+            values: [
+              { value: { oneofKind: "intValue", intValue: BigInt(index + 1) } },
+              { value: { oneofKind: "floatValue", floatValue } },
+            ],
+          })),
+        }),
+      );
     } else if (request.url().endsWith("/ExplainCypher")) {
       message = ExplainCypherResponse.toBinary(
         ExplainCypherResponse.create({
@@ -192,6 +240,54 @@ async function connectCatalog(page: Page) {
   await ready;
 }
 
+// Both RPCs carry cosine similarity in distance. The closest hit must have
+// the longest bar for both entry points, including a lower-is-closer metric.
+test("rank bars follow the metric for server and Cypher results", async ({
+  page,
+}) => {
+  await connectCatalog(page);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Retrieval");
+  await page.getByLabel("Retrieval label").selectOption("Team");
+  await page.getByLabel("Vector property").fill("vec");
+  await page.getByLabel("Embedding").fill("[1,0]");
+  await page.getByPlaceholder("Start node ID").fill("3");
+  await page.getByLabel("Traversal", { exact: true }).selectOption("LINK");
+  const ranks = page.getByLabel("Source rankings");
+  async function check(caption: string, values: string[]) {
+    await expect(ranks).toContainText(caption);
+    for (const column of ["vector", "hybrid"]) {
+      const bars = ranks.locator(".scale ." + column);
+      await expect(bars).toHaveCount(2);
+      expect(
+        await bars.evaluateAll((elements) =>
+          elements.map((bar) => (bar as HTMLElement).style.width),
+        ),
+      ).toEqual(["100%", "0%"]);
+    }
+    await expect(ranks.locator("td span[title]")).toHaveText(values);
+  }
+  const similarities = ["0.9", "0.9", "0.3", "0.3"];
+  const distances = ["0.1", "0.1", "0.7", "0.7"];
+  await click("Compare rankings");
+  await check("Cosine similarity · higher is closer", similarities);
+  await click("Compare Cypher results");
+  await expect(ranks.getByText("Trace vector #1")).toBeVisible();
+  await check("Cosine similarity · higher is closer", similarities);
+  for (const [metric, caption, values] of [
+    [DistanceMetric.L2, "Euclidean distance (L2) · lower is closer", distances],
+    [DistanceMetric.DOT, "Dot product · higher is closer", similarities],
+    [DistanceMetric.L1, "Manhattan distance (L1) · lower is closer", distances],
+  ] as const) {
+    await page
+      .getByLabel("Distance metric")
+      .selectOption({ label: DistanceMetric[metric] });
+    await click("Compare rankings");
+    await check(caption, values);
+  }
+});
+
 // The menu must not cover the result controls after keyboard submission.
 test("close completion when running a query", async ({ page }) => {
   await connectCatalog(page);
@@ -256,7 +352,9 @@ test("load typed values without submitting or crossing workspaces", async ({
 });
 
 // Loading a partial set keeps values and types already entered for the other fields.
-test("merge saved parameters with the current form before validating", async ({ page }) => {
+test("merge saved parameters with the current form before validating", async ({
+  page,
+}) => {
   await connectCatalog(page);
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
@@ -284,7 +382,9 @@ test("merge saved parameters with the current form before validating", async ({ 
   await click("Load values");
   await expect(a).toHaveValue("saved");
   await expect(b).toHaveValue("42");
-  await expect(page.getByLabel("b type", { exact: true })).toHaveValue("Integer");
+  await expect(page.getByLabel("b type", { exact: true })).toHaveValue(
+    "Integer",
+  );
   await expect(page.locator(".cn-lab [role=alert]")).toHaveCount(0);
   await click("Apply");
   await expect(code).toHaveText("RETURN $b, $a");
