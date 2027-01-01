@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { server } from "../src/services/server.ts";
+import { compare } from "../src/cypher/workbench.ts";
+import type { PropertyValue } from "../src/protos/coordinode/v1/common/types.js";
 import {
   ExecuteCypherRequest,
   ExecuteCypherResponse,
@@ -58,6 +60,66 @@ function reply(message: Uint8Array) {
     { headers: { "content-type": "application/grpc-web+proto" } },
   );
 }
+
+// Compare the typed wire values, even when the displayed text collides.
+test("compare nested results and duplicates after binary gRPC-Web decoding", async (t) => {
+  const int: PropertyValue = { value: { oneofKind: "intValue", intValue: 1n } };
+  const str: PropertyValue = {
+    value: { oneofKind: "stringValue", stringValue: "1" },
+  };
+  const list = (...values: PropertyValue[]): PropertyValue => ({
+    value: { oneofKind: "listValue", listValue: { values } },
+  });
+  const map = (entries: Record<string, PropertyValue>): PropertyValue => ({
+    value: { oneofKind: "mapValue", mapValue: { entries } },
+  });
+  const bytes = Uint8Array.of(1);
+  const oldMap = map({ a: list(int), b: str });
+  const reordered = map({ b: str, a: list(int) });
+  const page = (cells: PropertyValue[]) =>
+    ExecuteCypherResponse.toBinary(
+      ExecuteCypherResponse.create({
+        columns: ["cell"],
+        rows: cells.map((cell) => ({ values: [cell] })),
+      }),
+    );
+  const pages = [
+    page([
+      list(int),
+      oldMap,
+      oldMap,
+      { value: { oneofKind: "bytesValue", bytesValue: bytes } },
+      list(int, str),
+      map({ x: int }),
+      list(oldMap),
+    ]),
+    page([
+      list(str),
+      reordered,
+      { value: { oneofKind: "documentValue", documentValue: bytes } },
+      list(str, int),
+      map({ x: str }),
+      list(reordered),
+    ]),
+  ];
+  t.mock.method(globalThis, "fetch", async () => reply(pages.shift()!));
+  const client = server(endpoint, "west");
+  const { rows: before } = await client.execute("RETURN $cell", signal);
+  const { rows: after } = await client.execute("RETURN $cell", signal);
+  assert.equal(before[0]!.fields.cell, '["1"]');
+  assert.equal(before[0]!.fields.cell, after[0]!.fields.cell);
+  assert.equal(before[3]!.fields.cell, after[2]!.fields.cell);
+  assert.deepEqual(JSON.parse(JSON.stringify(before[0])), {
+    fields: { cell: '["1"]' },
+    paths: {},
+    types: {},
+  });
+  assert.deepEqual(compare(before, after), {
+    unchanged: 2,
+    removed: [before[0], before[1], before[3], before[4], before[5]],
+    added: [after[0], after[2], after[3], after[4]],
+  });
+});
 
 // Exercise real binary requests across a lost write response and a client restart.
 // An unknown result blocks the next write until its original identity settles.

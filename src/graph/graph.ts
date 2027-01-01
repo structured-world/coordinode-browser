@@ -11,7 +11,10 @@ export interface Path {
   nodes: string[];
   rels: Hop[];
 }
+// Comparison metadata stays out of JSON exports and the display projection.
+export const comparisonCells = Symbol("comparisonCells");
 export interface Row {
+  [comparisonCells]?: Record<string, import("@protobuf-ts/runtime").JsonValue>;
   nodeTypes?: Record<string, NodeType>;
   types?: Record<string, Scalar>;
   fields: Record<string, string>;

@@ -1,5 +1,5 @@
 import type { Bindings, Row } from "../graph/graph";
-import { identifier } from "../graph/graph";
+import { comparisonCells, identifier } from "../graph/graph";
 import { parseScalar, type Scalar } from "../graph/properties";
 import { scalarType, type Schema } from "./schema";
 
@@ -69,7 +69,8 @@ export function vector(text: string): number[] {
 function scanDraft(query: string, parameters?: Set<string>) {
   const word = /[a-zA-Z_]\w*/y;
   let parameter = false;
-  let code = "", start = 0;
+  let code = "",
+    start = 0;
   for (let i = 0; i < query.length;) {
     const ch = query[i]!;
     if (ch === " " || ch === "\n" || ch === "\r" || ch === "\t") {
@@ -164,7 +165,9 @@ export function risk(query: string) {
   return "read";
 }
 function key(row: Row) {
-  return JSON.stringify(row, (_, v) =>
+  const cells = row[comparisonCells];
+  const typed = cells ? { ...row, fields: { ...row.fields, ...cells } } : row;
+  return JSON.stringify(typed, (_, v) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(
           Object.keys(v)

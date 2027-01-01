@@ -30,7 +30,12 @@ import { CypherServiceClient } from "../protos/coordinode/v1/query/cypher.client
 import { SchemaServiceClient } from "../protos/coordinode/v2/graph/schema.client";
 import { display, editable, scalar } from "./values";
 import { listProcedures, type LoadSchema } from "../cypher/schema";
-import type { Execute, Row, Explain } from "../graph/graph";
+import {
+  comparisonCells,
+  type Execute,
+  type Row,
+  type Explain,
+} from "../graph/graph";
 import { parseScalar, type Editor } from "../graph/properties";
 
 function types(defs: PropertyDefinition[]) {
@@ -88,6 +93,11 @@ function unpack({ columns, rows }: ExecuteCypherResponse): Row[] {
         row.fields[key] = display(v);
         const type = scalar(v);
         if (type) row.types![key] = type;
+        else {
+          // The display of a collection loses nested oneof tags and preserves map order.
+          const cells = (row[comparisonCells] ??= Object.create(null));
+          cells[key] = PropertyValue.toJson(v);
+        }
       }
     });
     return row;
