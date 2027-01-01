@@ -80,6 +80,25 @@ test("bind quoted and contextual parameter names once", () => {
   assert.equal(risk("/* preview */ EXPLAIN DELETE n"), "plan");
 });
 
+// A quoted draft must not truncate an imported key or expose its contents as code.
+test("preserve doubled backticks in draft parameter bindings", () => {
+  const key = "order`number";
+  const query = "RETURN $`order``number`, $ /* comment */ `order``number`";
+  const draft = readDraft({
+    name: "Invoice",
+    query,
+    parameters: [{ key, type: "String", text: "invoice" }],
+  });
+  assert.deepEqual(names(query), [key]);
+  assert.deepEqual(bind(draft.parameters, draft.query)[key]!.value, {
+    oneofKind: "stringValue",
+    stringValue: "invoice",
+  });
+  assert.deepEqual(names("RETURN $`order`` $hidden DROP"), []);
+  assert.equal(risk("RETURN $`order`` $hidden DROP`"), "read");
+  assert.deepEqual(names("RETURN $````, $next"), ["`", "next"]);
+});
+
 // Quoted examples, comments and repeated references never create phantom inputs.
 test("bind only live parameters and preserve int64 values", () => {
   const sql =

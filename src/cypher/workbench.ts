@@ -86,13 +86,20 @@ function scanDraft(query: string, parameters?: Set<string>) {
       i = end < 0 ? query.length : end + 2;
     } else if (ch === "'" || ch === '"' || ch === "`") {
       i++;
-      while (i < query.length && query[i] !== ch) {
+      // Preserve the full draft key written by identifier(). The language
+      // service still reports quoting unsupported by the active dialect.
+      while (i < query.length) {
+        if (query[i] === ch) {
+          if (ch !== "`" || query[i + 1] !== "`") break;
+          i += 2;
+          continue;
+        }
         if (ch !== "`" && query[i] === "\\" && i + 1 < query.length) i++;
         i++;
       }
       if (i < query.length) {
         if (parameter && ch === "`" && i > from + 1)
-          parameters?.add(query.slice(from + 1, i));
+          parameters?.add(query.slice(from + 1, i).replaceAll("``", "`"));
         i++;
       }
       parameter = false;
