@@ -64,19 +64,62 @@ export function vector(text: string): number[] {
     throw Error("Expected a nonempty array of finite float32 values");
   return list;
 }
-// Only inspect code, leaving escaped strings, identifiers and comments alone.
-function code(query: string) {
-  return query.replace(
-    /'(?:\\[\s\S]|''|[^'\\])*'|"(?:\\[\s\S]|""|[^"\\])*"|\x60(?:\x60\x60|[^\x60])*\x60|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-    " ",
-  );
+// Scan incomplete drafts synchronously, including while the parser worker loads.
+// Consume each quoted span or comment once, even when its terminator is missing.
+function scanDraft(query: string, parameters?: Set<string>) {
+  const word = /[a-zA-Z_]\w*/y;
+  let parameter = false;
+  let code = "", start = 0;
+  for (let i = 0; i < query.length;) {
+    const ch = query[i]!;
+    if (ch === " " || ch === "\n" || ch === "\r" || ch === "\t") {
+      i++;
+      continue;
+    }
+    const from = i;
+    if (query.startsWith("//", i)) {
+      i = query.indexOf("\n", i + 2);
+      if (i < 0) i = query.length;
+    } else if (query.startsWith("/*", i)) {
+      const end = query.indexOf("*/", i + 2);
+      i = end < 0 ? query.length : end + 2;
+    } else if (ch === "'" || ch === '"' || ch === "`") {
+      i++;
+      while (i < query.length && query[i] !== ch) {
+        if (ch !== "`" && query[i] === "\\" && i + 1 < query.length) i++;
+        i++;
+      }
+      if (i < query.length) {
+        if (parameter && ch === "`" && i > from + 1)
+          parameters?.add(query.slice(from + 1, i));
+        i++;
+      }
+      parameter = false;
+    } else {
+      if (parameter) {
+        parameter = false;
+        word.lastIndex = i;
+        const name = word.exec(query);
+        if (name) {
+          parameters?.add(name[0]);
+          i = word.lastIndex;
+        }
+      }
+      if (i === from) {
+        parameter = ch === "$";
+        i++;
+        continue;
+      }
+    }
+    if (!parameters) code += query.slice(start, from) + " ";
+    start = i;
+  }
+  return parameters ? "" : code + query.slice(start);
 }
 export function names(query: string) {
-  return [
-    ...new Set(
-      Array.from(code(query).matchAll(/\$([a-zA-Z_]\w*)/g), (m) => m[1]!),
-    ),
-  ];
+  const parameters = new Set<string>();
+  scanDraft(query, parameters);
+  return [...parameters];
 }
 export function bind(params: Parameter[], query: string): Bindings {
   const used = new Set(names(query));
@@ -104,7 +147,7 @@ export function bind(params: Parameter[], query: string): Bindings {
 }
 // UI confirmation is advisory. Authorization is enforced by the database or host.
 export function risk(query: string) {
-  const sql = code(query).trim();
+  const sql = scanDraft(query).trim();
   if (/^EXPLAIN\b/i.test(sql)) return "plan";
   if (
     /\b(?:DROP|DELETE|TRUNCATE|REMOVE|REVOKE|GRANT|TERMINATE|ALTER|DENY|KILL|PURGE)\b/i.test(

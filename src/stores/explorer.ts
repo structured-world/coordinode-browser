@@ -25,7 +25,7 @@ export function useExplorer(host: Pinia, id: string) {
 function explorer() {
   const parameters = ref<Parameter[]>([]);
   const stats = shallowRef<Record<string, string>>({});
-  const lastStatement = ref("");
+  const lastRequest = shallowRef<{ query: string; parameters: Parameter[] }>();
   const query = ref(nodes),
     items = shallowRef<Item[]>([]),
     rows = shallowRef<Row[]>([]),
@@ -70,7 +70,7 @@ function explorer() {
     error.value = "";
     ms.value = undefined;
     stats.value = {};
-    lastStatement.value = "";
+    lastRequest.value = undefined;
     committed.value = false;
     plan.value = undefined;
     expansions.value = [];
@@ -96,7 +96,9 @@ function explorer() {
           statement,
           ...history.value.filter((q) => q !== statement),
         ].slice(0, 30);
-      const bindings = expand ? {} : bind(parameters.value, statement);
+      // Keep the submitted values even if the draft changes while the request runs.
+      const submitted = expand ? [] : parameters.value.map((p) => ({ ...p }));
+      const bindings = expand ? {} : bind(submitted, statement);
       const prefix = /^\s*(EXPLAIN|PROFILE)\b\s*/i.exec(statement);
       const sql = statement.slice(prefix?.[0].length ?? 0);
       if (prefix) {
@@ -134,7 +136,7 @@ function explorer() {
       }
       if (!expand) {
         rows.value = result;
-        lastStatement.value = statement;
+        lastRequest.value = { query: statement, parameters: submitted };
       }
       items.value = graph;
       ms.value = Math.round(performance.now() - start);
@@ -154,7 +156,7 @@ function explorer() {
   return {
     query,
     parameters,
-    lastStatement,
+    lastRequest,
     stats,
     items,
     rows,

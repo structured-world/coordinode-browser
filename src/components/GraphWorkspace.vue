@@ -181,7 +181,19 @@ function saved(row: Row) {
   editing.value = false;
 }
 const store = props.tab.store;
-const page = computed(() => nextPage(store.lastStatement, store.rows));
+const page = computed(() => {
+  const request = store.lastRequest;
+  if (!request || store.query !== request.query) return;
+  const next = nextPage(request.query, store.rows);
+  if (!next) return;
+  for (const key of names(request.query)) {
+    const original = request.parameters.find((p) => p.key === key);
+    const current = store.parameters.find((p) => p.key === key);
+    if (!original || original.type !== current?.type || original.text !== current.text)
+      return;
+  }
+  return next;
+});
 async function more() {
   if (!page.value || store.busy) return;
   store.query = page.value;
@@ -860,7 +872,7 @@ onBeforeUnmount(() => {
       </button>
       <span>{{ graphCounts }}</span>
       <button
-        v-if="page && store.query === store.lastStatement"
+        v-if="page"
         :disabled="store.busy"
         @click="more"
       >

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import {
   ListLabelsResponse,
   ListEdgeTypesResponse,
@@ -52,10 +52,7 @@ test("report an unbound name and accept a CoordiNode command", async ({
   await expect(code.locator(".cm-lintRange")).toHaveCount(0);
 });
 
-// Exercise binary gRPC-Web decoding, the schema watcher and the real WASM worker.
-test("complete contextual aliases and registered procedure outputs", async ({
-  page,
-}) => {
+async function connectCatalog(page: Page) {
   function frame(flag: number, payload: Uint8Array) {
     const header = Buffer.alloc(5);
     header[0] = flag;
@@ -97,7 +94,14 @@ test("complete contextual aliases and registered procedure outputs", async ({
                 },
               ],
             }
-          : {},
+          : query.includes(" = $value")
+            ? {
+                columns: ["n"],
+                rows: Array.from({ length: 50 }, (_, index) => ({
+                  values: [{ value: { oneofKind: "intValue" as const, intValue: BigInt(index + 1) } }],
+                })),
+              }
+            : {},
       );
       message = ExecuteCypherResponse.toBinary(response);
     }
@@ -119,6 +123,34 @@ test("complete contextual aliases and registered procedure outputs", async ({
   );
   await page.getByLabel("Server URL").fill("http://127.0.0.1:28181/catalog");
   await ready;
+}
+
+// Reusing a previous owner's cursor would skip matching nodes under the new filter.
+test("keep the Find cursor only for the original binding", async ({ page }) => {
+  await connectCatalog(page);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Find");
+  await page.getByLabel("Find property").fill("owner");
+  await page.getByLabel("Match value").fill("A");
+  await click("Find nodes");
+  const next = page.getByRole("button", { name: "Next 50 →" });
+  await expect(next).toBeVisible();
+  await click("Parameters 1");
+  await page.getByLabel("$value", { exact: true }).fill("B");
+  await click("Apply");
+  await expect(next).toHaveCount(0);
+  await click("Parameters 1");
+  await page.getByLabel("$value", { exact: true }).fill("A");
+  await click("Apply");
+  await expect(next).toBeVisible();
+});
+
+// Exercise binary gRPC-Web decoding, the schema watcher and the real WASM worker.
+test("complete contextual aliases and registered procedure outputs", async ({
+  page,
+}) => {
+  await connectCatalog(page);
   const code = page.getByLabel("Cypher", { exact: true });
   const options = page.locator(".cm-tooltip-autocomplete");
   await code.fill("MATCH (return:Team) WITH return AS match RETURN match");

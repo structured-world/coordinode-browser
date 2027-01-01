@@ -56,6 +56,30 @@ test("flag mixed types in result rows and changes from declared types", () => {
   ]);
 });
 
+// A partial edit must not expose parameters or write verbs inside an unfinished token.
+test("ignore the rest of unterminated strings, identifiers and comments", () => {
+  for (const prefix of ["'", '"', "`", "/*"]) {
+    const query = "RETURN $actual, " + prefix + " $hidden DROP";
+    assert.deepEqual(names(query), ["actual"]);
+    assert.equal(risk(query), "read");
+  }
+  for (const quote of ["'", '"']) {
+    const escaped = ("\\" + quote).repeat(10000);
+    assert.deepEqual(names("RETURN " + quote + escaped + "$hidden"), []);
+    assert.deepEqual(names("RETURN " + quote + escaped + quote + ", $x"), ["x"]);
+  }
+  assert.equal(risk("RETURN 1 /*" + "a/*".repeat(10000) + " DELETE"), "read");
+});
+
+// The parser allows comments before the identifier and backticks around parameter names.
+test("bind quoted and contextual parameter names once", () => {
+  const sql = "RETURN $`order number`, $ /* $skip */ delete, $// comment\n`order number`";
+  assert.deepEqual(names(sql), ["order number", "delete"]);
+  assert.equal(risk(sql), "read");
+  assert.equal(risk("MATCH (n) SET n.x = $delete"), "write");
+  assert.equal(risk("/* preview */ EXPLAIN DELETE n"), "plan");
+});
+
 // Quoted examples, comments and repeated references never create phantom inputs.
 test("bind only live parameters and preserve int64 values", () => {
   const sql =

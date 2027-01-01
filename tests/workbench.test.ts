@@ -23,6 +23,34 @@ test("two explorers on one host keep independent state", () => {
   assert.equal(getActivePinia() === host, true);
 });
 
+// Restoring a write must preserve its outcome without executing the statement again.
+test("snapshots retain committed writes with and without returned rows", async () => {
+  const app = createSSRApp({
+    setup() {
+      const book = useWorkbench(() => undefined);
+      for (const rows of [[], [{ fields: { name: "Ada" }, paths: {} }]]) {
+        const run = {
+          ...book.draft(),
+          query: "MATCH (n) DELETE n" + (rows.length ? " RETURN n.name AS name" : ""),
+          committed: true,
+          stats: {},
+          rows,
+          ms: 1,
+          at: Date.now(),
+        };
+        book.remember(run);
+        const { store } = book.restore(book.runs.value[0]!);
+        assert.equal(store.committed, true);
+        assert.deepEqual(store.rows, rows);
+        assert.equal(book.restore({ ...run, committed: false }).store.committed, false);
+      }
+      return () => null;
+    },
+  });
+  app.use(createPinia());
+  await renderToString(app);
+});
+
 // A draft collection that the browser cannot import must never replace a usable one.
 test("saved collections obey the same limits as imports", async () => {
   const values = new Map<string, string>();

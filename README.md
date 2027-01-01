@@ -230,10 +230,14 @@ requires server-side recording. Restrict allowed origins on the server.
 The inspector runs arbitrary Cypher directly against the open database, bypassing
 application rules. Mount the service only in that test host. Hiding the UI does
 not disable the RPCs. Keep both out of production and shared database hosts.
-To enforce read-only access use `graph_inspector::service_with_access(run,
-graph_inspector::AccessMode::ReadOnly, None)`. It rejects patch requests,
-writes and statements the engine cannot classify as reads. The inspector
-rejects browser requests marked as originating at another site or origin.
+The inspector rejects browser requests marked as originating at another site
+or origin. With `graph_inspector::service_with_access(run,
+graph_inspector::AccessMode::ReadOnly, None)` it rejects patch requests and
+only executes statements the host engine classifies as reads.
+
+**Do not rely on this mode to prevent mutations with Embed 0.21.1.** That
+version can classify `MERGE NODES` and trigger changes as reads. Use a
+disposable database even when editing controls are hidden.
 
 The bridge uses CoordiNode Embed 0.21.1. Its callback borrows the host's
 `Database`, so both must resolve the same crate version and source. Run
