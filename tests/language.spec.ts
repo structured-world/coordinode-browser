@@ -6,6 +6,7 @@ import {
 import {
   ExecuteCypherRequest,
   ExecuteCypherResponse,
+  ExplainCypherResponse,
 } from "../src/protos/coordinode/v1/query/cypher.js";
 
 test.use({ viewport: { width: 1280, height: 720 } });
@@ -73,6 +74,33 @@ async function connectCatalog(page: Page) {
       );
     } else if (request.url().endsWith("/ListEdgeTypes")) {
       message = ListEdgeTypesResponse.toBinary(ListEdgeTypesResponse.create());
+    } else if (request.url().endsWith("/ExplainCypher")) {
+      message = ExplainCypherResponse.toBinary(
+        ExplainCypherResponse.create({
+          plan: {
+            operator: "Limit",
+            estimatedRows: 2,
+            details: {
+              cost: "23",
+              estimated_time_ms: "0.1",
+              suggestions: "Check filters",
+            },
+            children: [
+              {
+                operator: "CartesianProduct",
+                children: [
+                  {
+                    operator: "IndexScan",
+                    details: { index: "byOwner" },
+                    estimatedRows: 21,
+                  },
+                  { operator: "TextIndexScan", estimatedRows: 9 },
+                ],
+              },
+            ],
+          },
+        }),
+      );
     } else {
       expect(request.url()).toMatch(/\/ExecuteCypher$/);
       const { query } = ExecuteCypherRequest.fromBinary(
@@ -94,14 +122,53 @@ async function connectCatalog(page: Page) {
                 },
               ],
             }
-          : query.includes(" = $value")
+          : query === "SHOW SESSIONS" || query === "SHOW TRANSACTIONS"
             ? {
-                columns: ["n"],
-                rows: Array.from({ length: 50 }, (_, index) => ({
-                  values: [{ value: { oneofKind: "intValue" as const, intValue: BigInt(index + 1) } }],
+                columns: [
+                  "session",
+                  query === "SHOW SESSIONS" ? "peer" : "txid",
+                ],
+                rows: [
+                  ["session-1", "first"],
+                  ["session-10", "other"],
+                ].map((pair) => ({
+                  values: pair.map((stringValue) => ({
+                    value: { oneofKind: "stringValue" as const, stringValue },
+                  })),
                 })),
               }
-            : {},
+            : query === "RETURN 1"
+              ? {
+                  stats: { executionTimeMs: 3n },
+                  columns: ["value"],
+                  rows: [
+                    {
+                      values: [
+                        {
+                          value: {
+                            oneofKind: "intValue" as const,
+                            intValue: 1n,
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                }
+              : query.includes(" = $value")
+                ? {
+                    columns: ["n"],
+                    rows: Array.from({ length: 50 }, (_, index) => ({
+                      values: [
+                        {
+                          value: {
+                            oneofKind: "intValue" as const,
+                            intValue: BigInt(index + 1),
+                          },
+                        },
+                      ],
+                    })),
+                  }
+                : {},
       );
       message = ExecuteCypherResponse.toBinary(response);
     }
@@ -124,6 +191,90 @@ async function connectCatalog(page: Page) {
   await page.getByLabel("Server URL").fill("http://127.0.0.1:28181/catalog");
   await ready;
 }
+
+// The menu must not cover the result controls after keyboard submission.
+test("close completion when running a query", async ({ page }) => {
+  await connectCatalog(page);
+  const code = page.getByLabel("Cypher", { exact: true });
+  await code.fill("MATCH (n:Team) RETURN n");
+  await code.press("End");
+  await code.press("Control+Space");
+  await expect(page.locator(".cm-tooltip-autocomplete")).toBeVisible();
+  await code.press("Control+Enter");
+  await expect(page.locator(".cm-tooltip-autocomplete")).toHaveCount(0);
+});
+
+// The structured tree and the measured output are distinct even for short queries.
+test("inspect server estimates and operator diagnostics", async ({ page }) => {
+  await connectCatalog(page);
+  const code = page.getByLabel("Cypher", { exact: true });
+  await code.fill("PROFILE RETURN 1");
+  await code.press("Control+Enter");
+  const plan = page.getByLabel("Execution plan");
+  await expect(plan).toContainText("Measured execution");
+  await expect(plan.locator(".metrics b")).toHaveText(["2", "1", "0.1", "3"]);
+  await expect(plan).toContainText("Graph index");
+  await expect(plan).toContainText("Full-text index");
+  await expect(plan).toContainText("Check filters");
+  await plan.getByText("Inspect potential costs", { exact: false }).click();
+  await expect(plan.locator("li")).toHaveCount(1);
+  await expect(plan.locator("li")).toContainText("CartesianProduct");
+});
+
+// Reuse a set across statements, then change namespace and verify local isolation.
+test("load typed values without submitting or crossing workspaces", async ({
+  page,
+}) => {
+  await connectCatalog(page);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  const code = page.getByLabel("Cypher", { exact: true });
+  await code.fill("RETURN $a, $b");
+  await code.press("Control+Enter");
+  await page.getByLabel("a type", { exact: true }).selectOption("Integer");
+  await page.getByLabel("$a", { exact: true }).fill("17");
+  await page.getByText("Saved parameter sets").click();
+  await page.getByLabel("Parameter set name").fill("Examples");
+  await click("Save as set");
+  await click("Close tools");
+  await code.fill("RETURN $a AS x");
+  await code.press("Control+Enter");
+  await page.getByText("Saved parameter sets").click();
+  await click("Load values");
+  await expect(page.getByLabel("$a", { exact: true })).toHaveValue("17");
+  await expect(page.getByLabel("a type", { exact: true })).toHaveValue(
+    "Integer",
+  );
+  await click("Apply");
+  await expect(code).toHaveText("RETURN $a AS x");
+  await page.getByLabel("Namespace", { exact: true }).fill("other");
+  await code.fill("RETURN $a");
+  await code.press("Control+Enter");
+  await expect(page.getByText("Saved parameter sets")).toHaveText(
+    "Saved parameter sets (0)",
+  );
+});
+
+// Similar session identifiers must not leak other transactions into the drill-down.
+test("inspect a single session and keep management read only", async ({
+  page,
+}) => {
+  await connectCatalog(page);
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await page.getByRole("checkbox", { name: "Read only" }).check();
+  await click("Database");
+  await click("Manage");
+  await expect(page.getByLabel("Catalog action")).toHaveCount(0);
+  await click("Monitor");
+  await click("Sessions");
+  await click("session-1");
+  const table = page.getByRole("table", { name: "Transactions" });
+  await expect(table).toContainText("first");
+  await expect(table).not.toContainText("other");
+  await click("All transactions");
+  await expect(table).toContainText("other");
+});
 
 // Reusing a previous owner's cursor would skip matching nodes under the new filter.
 test("keep the Find cursor only for the original binding", async ({ page }) => {
