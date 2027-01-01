@@ -764,7 +764,7 @@ onBeforeUnmount(() => {
     :class="{ 'focus-graph': focusGraph && store.view === 'graph' }"
   >
     <header>
-      <q-icon name="hub" size="24px" /> <strong>Graph browser</strong
+      <q-icon name="hub" size="24px" /> <strong>CoordiNode Studio</strong
       ><span>{{ source }}</span>
       <q-btn
         flat

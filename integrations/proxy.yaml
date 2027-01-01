@@ -5,7 +5,7 @@ upstream:
 descriptors:
   - file: ".generated/cypher.bin"
 service:
-  name: "coordinode-browser"
+  name: "coordinode-studio"
 cors:
   origins:
     - "http://127.0.0.1:28181"

@@ -1,13 +1,13 @@
 {
-  "name": "@structured-world/coordinode-browser",
+  "name": "@structured-world/coordinode-studio",
   "version": "0.1.1",
   "private": true,
   "license": "Apache-2.0",
-  "productName": "CoordiNode Browser",
+  "productName": "CoordiNode Studio",
   "engines": {
     "node": "^22.12 || ^24 || >=26"
   },
-  "description": "A Quasar graph explorer for CoordiNode Cypher queries",
+  "description": "The development environment for graph-native AI systems. Explore CoordiNode graphs, profile Cypher and compare vector, text and graph retrieval in Quasar",
   "scripts": {
     "postinstall": "quasar prepare --silent",
     "generate": "node scripts/generate-protos.mjs && tsc -p build/tsconfig.protos.json",
@@ -26,13 +26,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/structured-world/coordinode-browser.git"
+    "url": "git+https://github.com/structured-world/coordinode-studio.git"
   },
   "type": "module",
   "bugs": {
-    "url": "https://github.com/structured-world/coordinode-browser/issues"
+    "url": "https://github.com/structured-world/coordinode-studio/issues"
   },
-  "homepage": "https://github.com/structured-world/coordinode-browser#readme",
+  "homepage": "https://github.com/structured-world/coordinode-studio#readme",
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
