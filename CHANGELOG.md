@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/structured-world/coordinode-studio/compare/v0.2.0...v0.3.0) (2027-01-02)
+
+
+### Features
+
+* smooth graph navigation in 2D and 3D ([#32](https://github.com/structured-world/coordinode-studio/issues/32)) ([229e6f6](https://github.com/structured-world/coordinode-studio/commit/229e6f6ae090ff30e1bc51c58f0aab287898032f)), refs [#31](https://github.com/structured-world/coordinode-studio/issues/31)
+
 ## [0.2.0](https://github.com/structured-world/coordinode-studio/compare/v0.1.1...v0.2.0) (2027-01-02)
 
 
