@@ -24,6 +24,8 @@ import {
 } from "vue";
 import type cytoscape from "cytoscape";
 import { createCanvas, arrange, font, type LayoutName } from "../graph/canvas";
+import { navigation } from "../graph/navigation";
+import { clusterMotion } from "../graph/clusterMotion";
 import { useResultTable } from "../composables/useResultTable";
 import type { useLiveSchema } from "../composables/useLiveSchema";
 import { withObserved } from "../cypher/schema";
@@ -80,9 +82,16 @@ function zoomGroup(ids: string[]) {
   }
   const members = new Set(ids);
   const group = cy.nodes().filter((n) => members.has(n.id()));
-  unpack(cy);
-  cy.fit(group, 70);
-  regroup();
+  if (!group.length) return;
+  const box = group.boundingBox({
+    includeLabels: false,
+    includeOverlays: false,
+  });
+  flyTo(
+    (box.x1 + box.x2) / 2,
+    (box.y1 + box.y2) / 2,
+    Math.min((cy.width() - 100) / box.w, (cy.height() - 100) / box.h),
+  );
 }
 const builder = ref(false);
 const patternForm = ref<Pattern>({
@@ -430,7 +439,13 @@ function regroup() {
   pendingFrame = requestAnimationFrame(() => {
     pendingFrame = 0;
     if (dimension.value === "3D" || store.view !== "graph") return;
-    clustered.value = cluster(cy, items.value, shown.value, radius.value);
+    clustered.value = cluster(
+      cy,
+      items.value,
+      shown.value,
+      radius.value,
+      transitions.update,
+    );
   });
 }
 function applyVisibility() {
@@ -592,9 +607,27 @@ const live = computed(() =>
 );
 const canvas = ref<HTMLElement>();
 let cy: cytoscape.Core;
+let motion: ReturnType<typeof navigation>;
+let transitions: ReturnType<typeof clusterMotion>;
+function flyTo(x: number, y: number, target: number) {
+  const initial = cy.zoom(),
+    pan = { ...cy.pan() };
+  const end = Math.min(cy.maxZoom(), Math.max(cy.minZoom(), target));
+  motion.fly((t) => {
+    const zoom = initial * (end / initial) ** t;
+    cy.viewport({
+      zoom,
+      pan: {
+        x: (pan.x + x * initial) * (1 - t) + (cy.width() / 2) * t - x * zoom,
+        y: (pan.y + y * initial) * (1 - t) + (cy.height() / 2) * t - y * zoom,
+      },
+    });
+  });
+}
 let observer: ResizeObserver;
 const selected = computed(() => registry.value.get(store.selected));
 function fit() {
+  motion?.stop();
   if (dimension.value === "3D") {
     spatial.value?.fit();
     return;
@@ -622,10 +655,7 @@ function zoom(factor: number) {
     spatial.value?.zoom(factor);
     return;
   }
-  cy.zoom({
-    level: cy.zoom() * factor,
-    renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
-  });
+  motion.zoom(factor);
 }
 function choose(id: string, record = true) {
   if (id && record && trail.value[step.value] !== id) {
@@ -697,6 +727,8 @@ watch([styles, colorField], () => {
 });
 function draw() {
   if (dimension.value === "3D") return;
+  motion.stop();
+  transitions.reset();
   unpack(cy);
   const same =
     cy.elements().length === items.value.length &&
@@ -727,7 +759,39 @@ function draw() {
 }
 onMounted(() => {
   restore();
+  transitions = clusterMotion(canvas.value!.parentElement!);
+  motion = navigation(canvas.value!, (factor, renderedPosition) => {
+    cy.zoom({
+      level: Math.max(cy.minZoom(), Math.min(cy.maxZoom(), cy.zoom() * factor)),
+      renderedPosition,
+    });
+  });
   cy = createCanvas(canvas.value!);
+  let last = 0,
+    vx = 0,
+    vy = 0,
+    previous = { ...cy.pan() };
+  cy.on("tapstart", () => {
+    motion.stop();
+    previous = { ...cy.pan() };
+    last = performance.now();
+    vx = vy = 0;
+  });
+  cy.on("dragpan", () => {
+    const time = performance.now(),
+      dt = Math.max(8, time - last);
+    const pan = cy.pan();
+    const weight = Math.min(1, dt / 32);
+    vx += weight * ((pan.x - previous.x) / dt - vx);
+    vy += weight * ((pan.y - previous.y) / dt - vy);
+    previous = { ...pan };
+    last = time;
+  });
+  cy.on("tapend", () => {
+    if (performance.now() - last < 65)
+      motion.coast(vx, vy, (delta) => cy.panBy(delta));
+    vx = vy = 0;
+  });
   if (store.items.length) nextTick(draw);
   cy.on("tap", (e) => {
     if (e.target === cy) {
@@ -743,15 +807,39 @@ onMounted(() => {
     choose(e.target.id());
   });
   cy.on("dbltap", "node", (e) => {
-    if (!e.target.hasClass("aggregate")) expand(e.target.id());
+    if (e.target.hasClass("aggregate")) return;
+    if (e.originalEvent?.shiftKey) expand(e.target.id());
+    else {
+      const { x, y } = e.target.position();
+      flyTo(x, y, Math.max(1.7, cy.zoom() * 1.5));
+    }
   });
   cy.on("zoom dragfree", regroup);
+  let viewportWidth = 0,
+    viewportHeight = 0;
   observer = new ResizeObserver(() => {
-    if (canvas.value?.clientWidth) fit();
+    const el = canvas.value;
+    if (!el) return;
+    // Fractional changes when the inspector opens must not cancel a focus flight.
+    if (viewportWidth === el.clientWidth && viewportHeight === el.clientHeight)
+      return;
+    const initial = !viewportWidth || !viewportHeight;
+    viewportWidth = el.clientWidth;
+    viewportHeight = el.clientHeight;
+    if (!viewportWidth || !viewportHeight || dimension.value !== "2D") return;
+    if (initial) fit();
+    else {
+      const x = cy.width(),
+        y = cy.height();
+      cy.resize();
+      cy.panBy({ x: (cy.width() - x) / 2, y: (cy.height() - y) / 2 });
+    }
   });
   observer.observe(canvas.value!);
 });
 watch(dimension, async () => {
+  motion.stop();
+  transitions.reset();
   clustered.value = 0;
   await nextTick();
   if (dimension.value === "2D") {
@@ -767,6 +855,7 @@ watch(items, async () => {
 watch(
   () => store.view,
   async () => {
+    motion.stop();
     await nextTick();
     if (store.view === "graph") {
       draw();
@@ -775,6 +864,8 @@ watch(
   },
 );
 onBeforeUnmount(() => {
+  motion.dispose();
+  transitions.reset();
   cancelAnimationFrame(pendingFrame);
   observer.disconnect();
   cy.destroy();
@@ -1030,6 +1121,7 @@ onBeforeUnmount(() => {
           <div
             ref="canvas"
             class="cn-canvas"
+            title="Drag to pan. Double-click to focus. Shift + double-click to expand."
             :style="{ visibility: dimension === '3D' ? 'hidden' : 'visible' }"
           />
           <SpatialView

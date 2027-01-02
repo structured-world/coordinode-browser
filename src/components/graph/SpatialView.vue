@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { ref, shallowRef, watch, onMounted, onBeforeUnmount } from "vue";
+import {
+  computed,
+  ref,
+  shallowRef,
+  watch,
+  onMounted,
+  onBeforeUnmount,
+} from "vue";
 import {
   PerspectiveCamera,
   Vector3,
@@ -14,6 +21,8 @@ import {
   Color,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { navigation } from "../../graph/navigation";
+import { clusterMotion } from "../../graph/clusterMotion";
 import {
   forceSimulation,
   forceLink,
@@ -53,6 +62,71 @@ const sun = new DirectionalLight(0xfffaf1, 2.7);
 sun.position.set(-4, 7, 5);
 scene.add(sun, new HemisphereLight(0xe4f6ff, 0x8097cb, 1.9));
 const positions = new Map<string, Vector3>();
+// Camera frames change the projection, not the underlying labels or colors.
+const visibleScene = computed(() => {
+  const styles = new Map<string, ReturnType<typeof props.styleOf>>();
+  const edges: Item[] = [];
+  for (const item of props.items) {
+    if (!props.shown.has(item.id)) continue;
+    styles.set(item.id, props.styleOf(item));
+    if (item.source) edges.push(item);
+  }
+  return { styles, edges };
+});
+let motion: ReturnType<typeof navigation>;
+let transitions: ReturnType<typeof clusterMotion>;
+const orientation = camera.quaternion.clone();
+let settling = false;
+function interruptOrbit() {
+  if (!settling) return;
+  settling = false;
+  orbit.saveState();
+  orbit.reset();
+}
+function changed() {
+  const pivot = positions.get(props.selected);
+  if (
+    pivot &&
+    props.shown.has(props.selected) &&
+    !orientation.equals(camera.quaternion)
+  ) {
+    // Rotate the pan offset too, so selecting a pivot never snaps it to center.
+    const turn = camera.quaternion
+      .clone()
+      .multiply(orientation.clone().invert());
+    const offset = orbit.target.clone().sub(pivot);
+    const shift = offset.clone().applyQuaternion(turn).sub(offset);
+    orbit.target.add(shift);
+    camera.position.add(shift);
+  }
+  orientation.copy(camera.quaternion);
+  invalidate();
+}
+function projectZoom(factor: number, at: { x: number; y: number }) {
+  if (!width || !height) return;
+  interruptOrbit();
+  const old = camera.zoom;
+  const next = Math.max(0.1, Math.min(64, old * factor));
+  const hit = marks.value.findLast(
+    (g) => Math.hypot(g.x - at.x, g.y - at.y) <= g.r + 4,
+  );
+  const depth = hit?.depth ?? camera.position.distanceTo(orbit.target);
+  const unit =
+    ((2 * depth * Math.tan((camera.fov * Math.PI) / 360)) / height) *
+    (1 / old - 1 / next);
+  const shift = new Vector3(at.x - width / 2, height / 2 - at.y, 0)
+    .multiplyScalar(unit)
+    .applyQuaternion(camera.quaternion);
+  camera.position.add(shift);
+  orbit.target.add(shift);
+  setZoom(next);
+}
+function setZoom(value: number) {
+  camera.zoom = value;
+  orbit.panSpeed = 1 / value;
+  camera.updateProjectionMatrix();
+  invalidate();
+}
 let renderer: WebGLRenderer,
   orbit: OrbitControls,
   balls: InstancedMesh,
@@ -104,11 +178,13 @@ function invalidate() {
 }
 function fit() {
   if (!orbit || !positions.size) return;
+  motion.stop();
+  interruptOrbit();
   const visible: Vector3[] = [];
   for (const [id, p] of positions) if (props.shown.has(id)) visible.push(p);
   frameNodes(visible);
 }
-function frameNodes(points: Vector3[]) {
+function frameNodes(points: Vector3[], fly = false) {
   if (!points.length || !width || !height) {
     invalidate();
     return;
@@ -149,18 +225,31 @@ function frameNodes(points: Vector3[]) {
         eyeDistance,
         point.distanceTo(center) + orbit.minDistance,
       );
-  camera.zoom = eyeDistance / framingDistance;
-  camera.updateProjectionMatrix();
-  orbit.target.copy(center);
-  camera.position.copy(center).addScaledVector(direction, eyeDistance);
-  orbit.update();
-  invalidate();
+  const from = orbit.target.clone();
+  const startDistance = camera.position.distanceTo(from);
+  const startZoom = camera.zoom;
+  if (fly && points.length !== 2)
+    direction.copy(camera.position).sub(from).normalize();
+  const start = camera.quaternion.clone();
+  const end = camera.clone();
+  end.position.copy(center).add(direction);
+  end.lookAt(center);
+  function apply(t: number) {
+    orbit.target.lerpVectors(from, center, t);
+    camera.quaternion.slerpQuaternions(start, end.quaternion, t);
+    orientation.copy(camera.quaternion);
+    camera.position
+      .set(0, 0, startDistance * (1 - t) + eyeDistance * t)
+      .applyQuaternion(camera.quaternion)
+      .add(orbit.target);
+    setZoom(startZoom * (eyeDistance / framingDistance / startZoom) ** t);
+    if (t === 1) orbit.update();
+  }
+  if (fly) motion.fly(apply);
+  else apply(1);
 }
 function zoom(factor: number) {
-  // Magnify the projection without dollying through foreground nodes.
-  camera.zoom = Math.max(0.1, Math.min(64, camera.zoom * factor));
-  camera.updateProjectionMatrix();
-  invalidate();
+  motion.zoom(factor);
 }
 function open(g: Group) {
   if (g.members.length === 1) {
@@ -170,10 +259,19 @@ function open(g: Group) {
   zoomTo(g.members.map((p) => p.id));
 }
 function zoomTo(ids: string[]) {
-  frameNodes(ids.map((id) => positions.get(id)!));
+  interruptOrbit();
+  frameNodes(
+    ids.flatMap((id) => positions.get(id) ?? []),
+    true,
+  );
+}
+function focus(event: MouseEvent, id: string) {
+  if (event.shiftKey) emit("expand", id);
+  else zoomTo([id]);
 }
 function layout() {
   if (!renderer) return;
+  transitions.reset();
   const nodes = props.items
     .filter((i) => !i.source)
     .map(({ id }) => {
@@ -216,27 +314,26 @@ function layout() {
 function draw() {
   frame = 0;
   if (!width || !height || !balls) return;
+  if (settling) settling = orbit.update();
   camera.updateMatrixWorld();
-  const lookup = new Map(props.items.map((i) => [i.id, i]));
+  const { styles, edges } = visibleScene.value;
+  const pos = new Vector3();
   const points: Point[] = [];
   for (const [id, world] of positions) {
-    if (!props.shown.has(id)) continue;
-    const pos = world.clone().project(camera);
+    const style = styles.get(id);
+    if (!style) continue;
+    pos.copy(world).project(camera);
     if (pos.z > 1 || pos.z < -1) continue;
     points.push({
       id,
       x: ((pos.x + 1) * width) / 2,
       y: ((1 - pos.y) * height) / 2,
       z: pos.z,
-      color: props.styleOf(lookup.get(id)!).color,
+      color: style.color,
       fixed: id === props.selected || props.pinned.has(id),
     });
   }
-  const { groups, arcs } = aggregate(
-    points,
-    props.items.filter((i) => props.shown.has(i.id)),
-    props.radius,
-  );
+  const { groups, arcs } = aggregate(points, edges, props.radius);
   const pxScale =
     (2 * Math.tan((camera.getEffectiveFOV() * Math.PI) / 360)) / height;
   const matrix = new Matrix4();
@@ -248,7 +345,7 @@ function draw() {
     world.divideScalar(count);
     const depth = -world.clone().applyMatrix4(camera.matrixWorldInverse).z;
     const screen = world.clone().project(camera);
-    const style = count === 1 ? props.styleOf(lookup.get(g.id)!) : undefined;
+    const style = count === 1 ? styles.get(g.id)! : undefined;
     const projectedRadius = style ? (style.size * 0.33) / (pxScale * depth) : 0;
     const radius = style
       ? Math.min(30, Math.max(6, projectedRadius))
@@ -283,6 +380,7 @@ function draw() {
       ring: "conic-gradient(" + ring + ")",
     };
   });
+  transitions.update(rendered);
   balls.instanceMatrix.needsUpdate = true;
   if (balls.instanceColor) balls.instanceColor.needsUpdate = true;
   renderer.render(scene, camera);
@@ -337,7 +435,7 @@ function draw() {
     const ex = b.x + ((cx - b.x) * (b.r + 4)) / dist,
       ey = b.y + ((cy - b.y) * (b.r + 4)) / dist;
     const e = edges[0]!,
-      style = props.styleOf(e);
+      style = styles.get(e.id)!;
     const loop = a === b,
       offset = a.r + 35 + lane * 18;
     const x = loop ? a.x : (a.x + 2 * cx + b.x) / 4;
@@ -404,10 +502,24 @@ onMounted(() => {
     return;
   }
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+  motion = navigation(root.value!, projectZoom);
+  transitions = clusterMotion(root.value!.parentElement!);
   orbit = new OrbitControls(camera, root.value!);
   orbit.minDistance = 10;
   orbit.maxDistance = 50000;
-  orbit.addEventListener("change", invalidate);
+  // OrbitControls handles native two-finger and middle-button gestures.
+  orbit.zoomToCursor = true;
+  orbit.enableDamping = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  orbit.dampingFactor = 0.24;
+  orbit.addEventListener("start", () => {
+    motion.stop();
+    settling = orbit.enableDamping;
+  });
+  orbit.addEventListener("end", () => {
+    settling = orbit.enableDamping;
+    invalidate();
+  });
+  orbit.addEventListener("change", changed);
   observer = new ResizeObserver(resize);
   observer.observe(root.value!);
   resize();
@@ -423,6 +535,8 @@ watch(
   { deep: true },
 );
 onBeforeUnmount(() => {
+  motion?.dispose();
+  transitions?.reset();
   cancelAnimationFrame(frame);
   observer?.disconnect();
   orbit?.dispose();
@@ -590,7 +704,7 @@ defineExpose({ zoom, fit, layout, invalidate, snapshot, clusters, zoomTo });
         class="nameplate"
         @pointerdown.stop
         @click="emit('choose', card.id)"
-        @dblclick="emit('expand', card.id)"
+        @dblclick="focus($event, card.id)"
       >
         <rect
           :x="card.x - card.w / 2"
@@ -653,7 +767,7 @@ defineExpose({ zoom, fit, layout, invalidate, snapshot, clusters, zoomTo });
       "
       @pointerdown.stop
       @click="open(g)"
-      @dblclick="g.members.length === 1 && emit('expand', g.id)"
+      @dblclick="g.members.length === 1 && focus($event, g.id)"
     >
       <b v-if="g.members.length > 1">{{ g.members.length }}</b>
     </button>
