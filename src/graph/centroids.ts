@@ -1,5 +1,5 @@
 import type cytoscape from "cytoscape";
-import { aggregate } from "./scene";
+import { aggregate, type Group } from "./scene";
 import { CaptionSpace } from "./captions";
 import type { Item } from "./graph";
 
@@ -48,6 +48,7 @@ export function cluster(
   items: Item[],
   shown: Set<string>,
   radius: number,
+  transition?: (groups: Group[]) => void,
 ) {
   const scale = cy.zoom(),
     pan = cy.pan();
@@ -69,6 +70,7 @@ export function cluster(
     radius,
   );
   const groups = scene.groups.filter((g) => g.members.length > 1);
+  transition?.(scene.groups);
   cy.batch(() => {
     unpack(cy);
     if (scale * 13 < 12 || scale * 13 > 16)

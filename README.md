@@ -122,7 +122,13 @@ for their properties. A scalar result opens the table.
   are folded. Dashed arrows represent derived links. **Show stored graph**
   reveals the underlying records without a write.
 - **Graph** uses Cytoscape.js in 2D and Three.js with a 3D force layout in
-  WebGL 2. Drag the background to rotate in 3D. Zoom out to combine nearby
+  WebGL 2. Drag the background to pan in 2D. In 3D, drag to orbit around
+  the selected node and right-drag to pan. Scroll over a point to zoom
+  toward it. Quick wheel bursts accelerate, while small trackpad movements
+  keep their precision. Double-click a node to fly to it or Shift-double-click
+  to expand its neighbors. Press **Fit graph** to recover the overview.
+  Reduced motion disables animated flights, inertia and cluster transitions.
+  Zoom out to combine nearby
   nodes into counted circles or spheres. With at least two groups, choose
   **Compare clusters** for label distributions and visible internal, incoming
   and outgoing links. Zoom to either group. These groups describe proximity
