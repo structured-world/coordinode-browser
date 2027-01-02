@@ -415,6 +415,11 @@ For a CPU-only grouping benchmark run
 `node --import tsx scripts/benchmark-scene.mjs 100000 4`. The arguments
 select node count and outgoing edges per node.
 
+## Funding
+
+[Donate to Structured World](https://sw.foundation/donate?repo=structured-world%2Fcoordinode-studio)
+to support open source development.
+
 ## License
 
 CoordiNode Studio is licensed under [Apache-2.0](LICENSE).
